@@ -1,0 +1,6 @@
+{
+  "name": "FoldCraft",
+  "description": "Parametric HVAC sheet-metal and papercraft flat-pattern studio with 3D unfolding, motion-graphics geometry guides, multi-scale tiled printing, and SVG/DXF vector export.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
