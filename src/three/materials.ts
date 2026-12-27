@@ -247,10 +247,72 @@ function createProceduralTexture(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2, 2);
+  if (preset === "yarn") {
+    texture.repeat.set(5, 5);
+  } else {
+    texture.repeat.set(2, 2);
+  }
   texture.anisotropy = maxAnisotropy;
   texture.needsUpdate = true;
   return texture;
+}
+
+function createYarnBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  // Mid-low neutral valley base
+  ctx.fillStyle = "#525252";
+  ctx.fillRect(0, 0, size, size);
+
+  const cellW = 16;
+  const cellH = 14;
+  for (let row = 0; row <= Math.ceil(size / cellH); row++) {
+    const y = row * cellH;
+    const xShift = (row % 2) * (cellW * 0.5);
+
+    // Deep round valley crease between spiral crochet rounds
+    ctx.strokeStyle = "#181818";
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+
+    for (let col = -1; col <= Math.ceil(size / cellW) + 1; col++) {
+      const cx = col * cellW + xShift;
+      // Raised plush V-stitch yarn loops catching light
+      ctx.strokeStyle = "#d8d8d8";
+      ctx.lineWidth = 4.4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx - cellW * 0.31, y + 2.4);
+      ctx.lineTo(cx, y + cellH - 2.4);
+      ctx.lineTo(cx + cellW * 0.31, y + 2.4);
+      ctx.stroke();
+
+      // Bright crest highlight down the center of each yarn strand
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - cellW * 0.3, y + 2.6);
+      ctx.lineTo(cx, y + cellH - 2.8);
+      ctx.lineTo(cx + cellW * 0.3, y + 2.6);
+      ctx.stroke();
+    }
+  }
+
+  const bump = new THREE.CanvasTexture(canvas);
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(5, 5);
+  bump.anisotropy = maxAnisotropy;
+  bump.needsUpdate = true;
+  return bump;
 }
 
 export function createMaterialBundle(
@@ -259,6 +321,7 @@ export function createMaterialBundle(
   ghostMode: boolean
 ): MaterialBundle {
   const tex = createProceduralTexture(preset, maxAnisotropy);
+  const bumpTex = preset === "yarn" ? createYarnBumpTexture(maxAnisotropy) : null;
 
   const specs: Record<
     MaterialPreset,
@@ -333,8 +396,8 @@ export function createMaterialBundle(
     yarn: {
       color: 0xffffff,
       metalness: 0.0,
-      roughness: 0.94,
-      sheen: 0.62,
+      roughness: 0.92,
+      sheen: 0.72,
       tabColor: 0xfde68a,
       tabRoughness: 0.96,
     },
@@ -344,12 +407,14 @@ export function createMaterialBundle(
 
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
     map: tex,
+    bumpMap: bumpTex ?? undefined,
+    bumpScale: bumpTex ? 0.075 : 0,
     color: s.color,
     vertexColors: true,
     metalness: s.metalness,
     roughness: s.roughness,
     sheen: s.sheen ?? 0.0,
-    sheenRoughness: 0.75,
+    sheenRoughness: preset === "yarn" ? 0.82 : 0.75,
     sheenColor: new THREE.Color(0xffffff),
     clearcoat: s.metalness > 0.5 ? 0.18 : 0.0,
     clearcoatRoughness: 0.35,
@@ -379,6 +444,7 @@ export function createMaterialBundle(
     tabMaterial,
     dispose: () => {
       tex.dispose();
+      bumpTex?.dispose();
       bodyMaterial.dispose();
       tabMaterial.dispose();
     },

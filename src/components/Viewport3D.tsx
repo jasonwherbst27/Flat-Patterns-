@@ -52,6 +52,92 @@ const MATERIAL_SWATCHES: Array<{ id: MaterialPreset; label: string; color: strin
 
 const _faceColor = new THREE.Color();
 
+/**
+ * Computes crease-aware smooth vertex normals on non-indexed triangle soup
+ * so sculpted crochet amigurumi shells look soft and plush while keeping sharp seams crisp.
+ */
+function computeSmoothNormals(positions: number[], cosThreshold = 0.42): Float32Array {
+  const triCount = Math.floor(positions.length / 9);
+  const faceNormals = new Float32Array(triCount * 3);
+  const faceAreas = new Float32Array(triCount);
+  const buckets = new Map<string, number[]>();
+
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 9;
+    const ax = positions[i], ay = positions[i + 1], az = positions[i + 2];
+    const bx = positions[i + 3], by = positions[i + 4], bz = positions[i + 5];
+    const cx = positions[i + 6], cy = positions[i + 7], cz = positions[i + 8];
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const acx = cx - ax, acy = cy - ay, acz = cz - az;
+    const nx = aby * acz - abz * acy;
+    const ny = abz * acx - abx * acz;
+    const nz = abx * acy - aby * acx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-8) {
+      faceNormals[t * 3] = nx / len;
+      faceNormals[t * 3 + 1] = ny / len;
+      faceNormals[t * 3 + 2] = nz / len;
+      faceAreas[t] = len;
+    } else {
+      faceNormals[t * 3 + 1] = 1;
+      faceAreas[t] = 0;
+    }
+
+    for (let v = 0; v < 3; v++) {
+      const vi = i + v * 3;
+      const key = `${Math.round(positions[vi] * 500)},${Math.round(positions[vi + 1] * 500)},${Math.round(positions[vi + 2] * 500)}`;
+      let list = buckets.get(key);
+      if (!list) {
+        list = [];
+        buckets.set(key, list);
+      }
+      list.push(t);
+    }
+  }
+
+  const out = new Float32Array(positions.length);
+  for (let t = 0; t < triCount; t++) {
+    const fnx = faceNormals[t * 3];
+    const fny = faceNormals[t * 3 + 1];
+    const fnz = faceNormals[t * 3 + 2];
+    const i = t * 9;
+    for (let v = 0; v < 3; v++) {
+      const vi = i + v * 3;
+      const key = `${Math.round(positions[vi] * 500)},${Math.round(positions[vi + 1] * 500)},${Math.round(positions[vi + 2] * 500)}`;
+      const adj = buckets.get(key);
+      let sx = fnx * faceAreas[t];
+      let sy = fny * faceAreas[t];
+      let sz = fnz * faceAreas[t];
+      if (adj && adj.length > 1) {
+        for (let k = 0; k < adj.length; k++) {
+          const ot = adj[k];
+          if (ot === t) continue;
+          const onx = faceNormals[ot * 3];
+          const ony = faceNormals[ot * 3 + 1];
+          const onz = faceNormals[ot * 3 + 2];
+          if (fnx * onx + fny * ony + fnz * onz >= cosThreshold) {
+            const w = faceAreas[ot];
+            sx += onx * w;
+            sy += ony * w;
+            sz += onz * w;
+          }
+        }
+      }
+      const slen = Math.hypot(sx, sy, sz);
+      if (slen > 1e-8) {
+        out[vi] = sx / slen;
+        out[vi + 1] = sy / slen;
+        out[vi + 2] = sz / slen;
+      } else {
+        out[vi] = fnx;
+        out[vi + 1] = fny;
+        out[vi + 2] = fnz;
+      }
+    }
+  }
+  return out;
+}
+
 type CameraPreset = "iso" | "front" | "top" | "side";
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({
@@ -294,6 +380,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
       // Normalize scale into a comfortable 3D studio world size (~16 units tall/wide)
       const worldScale = fit.params.unit === "mm" ? 1 / 25.4 : 1.0;
+      const isCrochet = fit.params.fittingType === "crochet_character";
+      const isPlushCrochet = isCrochet && unfoldT < 0.25;
+      const uvScale = isCrochet ? 0.16 : 0.08;
 
       const bodyPositions: number[] = [];
       const bodyUVs: number[] = [];
@@ -355,14 +444,14 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
                 c.y * worldScale,
                 c.z * worldScale
               );
-              // Simple planar box-ish UV coordinates for procedural metal/paper/fabric grain
+              // Planar box-ish UV coordinates for procedural metal/paper/fabric/yarn grain
               bodyUVs.push(
-                (a.x + a.z) * 0.08 * worldScale,
-                a.y * 0.08 * worldScale,
-                (b.x + b.z) * 0.08 * worldScale,
-                b.y * 0.08 * worldScale,
-                (c.x + c.z) * 0.08 * worldScale,
-                c.y * 0.08 * worldScale
+                (a.x + a.z) * uvScale * worldScale,
+                a.y * uvScale * worldScale,
+                (b.x + b.z) * uvScale * worldScale,
+                b.y * uvScale * worldScale,
+                (c.x + c.z) * uvScale * worldScale,
+                c.y * uvScale * worldScale
               );
               bodyColors.push(cr, cg, cb, cr, cg, cb, cr, cg, cb);
             }
@@ -460,16 +549,23 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         bodyGeo.setAttribute("position", new THREE.Float32BufferAttribute(bodyPositions, 3));
         bodyGeo.setAttribute("uv", new THREE.Float32BufferAttribute(bodyUVs, 2));
         bodyGeo.setAttribute("color", new THREE.Float32BufferAttribute(bodyColors, 3));
-        bodyGeo.computeVertexNormals();
+        if (isPlushCrochet) {
+          const smoothNormals = computeSmoothNormals(bodyPositions, 0.35);
+          bodyGeo.setAttribute("normal", new THREE.BufferAttribute(smoothNormals, 3));
+        } else {
+          bodyGeo.computeVertexNormals();
+        }
         const bodyMesh = new THREE.Mesh(bodyGeo, materialBundle.bodyMaterial);
         bodyMesh.castShadow = !isSoftwareGl;
         bodyMesh.receiveShadow = !isSoftwareGl;
         fittingGroup.add(bodyMesh);
 
-        // Crisp dark outline edges (boundary + hard creases)
-        const edgeGeo = new THREE.EdgesGeometry(bodyGeo, 18);
-        const edgeLines = new THREE.LineSegments(edgeGeo, cutLineMat);
-        fittingGroup.add(edgeLines);
+        // Crisp dark outline edges (skipped for assembled plush crochet dolls so yarn silhouettes stay clean)
+        if (!isPlushCrochet) {
+          const edgeGeo = new THREE.EdgesGeometry(bodyGeo, 18);
+          const edgeLines = new THREE.LineSegments(edgeGeo, cutLineMat);
+          fittingGroup.add(edgeLines);
+        }
       }
 
       if (tabPositions.length > 0) {
@@ -480,19 +576,19 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         fittingGroup.add(tabMesh);
       }
 
-      if (cutEdgePositions.length > 0) {
+      if (cutEdgePositions.length > 0 && !isPlushCrochet) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(cutEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, cutLineMat));
       }
 
-      if (foldEdgePositions.length > 0) {
+      if (foldEdgePositions.length > 0 && !isPlushCrochet) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(foldEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, foldLineMat));
       }
 
-      if (rollEdgePositions.length > 0) {
+      if (rollEdgePositions.length > 0 && !isPlushCrochet) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(rollEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, rollLineMat));
@@ -513,7 +609,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       if (etchEdgePositions.length > 0) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(etchEdgePositions, 3));
-        fittingGroup.add(new THREE.LineSegments(geo, etchLineMat));
+        fittingGroup.add(new THREE.LineSegments(geo, isPlushCrochet ? cutLineMat : etchLineMat));
       }
 
       if (leaderPositions.length > 0) {
@@ -864,12 +960,12 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     bridge.updateMotionGuide();
   }, [fitting]);
 
-  // Reframe camera smoothly when switching fitting families or major quilt presets
+  // Reframe camera smoothly when switching fitting families, quilt presets, or crochet characters
   useEffect(() => {
     const bridge = sceneBridgeRef.current;
     if (!bridge) return;
     bridge.setCameraPreset(fitting.params.fittingType === "sewing_quilt" ? "top" : "iso");
-  }, [fitting.params.fittingType, fitting.params.quiltSizePreset]);
+  }, [fitting.params.fittingType, fitting.params.quiltSizePreset, fitting.params.crochetCharacter]);
 
   // React to material or motion guide ghost mode updates
   useEffect(() => {
