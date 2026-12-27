@@ -16,6 +16,7 @@ import {
   parseOBJText,
   parseSTLBuffer,
 } from "../engine/meshImporter";
+import { extractSilhouetteRingsFromImage } from "../engine/offlineParser";
 
 interface PapercraftStudioProps {
   params: FittingParams;
@@ -130,56 +131,42 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
   };
 
   const handleAnalyze = async () => {
-    if (!imagePayload) return;
+    if (!previewUrl) return;
     setAnalyzing(true);
     setError(null);
     setAnalysis(null);
 
     try {
-      const resp = await fetch("/api/analyze-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageBase64: imagePayload.base64,
-          mimeType: imagePayload.mimeType,
-          targetHeight,
-          unit: params.unit,
-          styleNote: styleNote.trim() || undefined,
-        }),
-      });
-      const data = (await resp.json()) as ImageAnalysisResult & { error?: string };
-      if (!resp.ok) {
-        throw new Error(data.error || "Image analysis failed.");
-      }
+      const extracted = await extractSilhouetteRingsFromImage(
+        previewUrl,
+        targetHeight,
+        params.unit,
+        styleNote
+      );
 
-      setAnalysis(data);
-
-      const next: FittingParams = {
-        ...params,
-        fittingType: data.fittingType || "papercraft_loft",
-        height: data.height && data.height > 0 ? data.height : targetHeight,
-        materialPreset: data.detectedCategory === "papercraft" ? "kraft" : "galvanized",
-        seamLockType: data.detectedCategory === "papercraft" ? "glue_tab" : params.seamLockType,
+      const result: ImageAnalysisResult = {
+        objectName: extracted.objectName,
+        detectedCategory: "papercraft",
+        fittingType: "papercraft_loft",
+        recommendedMethod: "Dihedral Hinge Unfolding",
+        foldComplexity: extracted.sides <= 6 ? "Beginner" : "Intermediate",
+        fabricationNotes: extracted.notes,
+        papercraftSides: extracted.sides,
+        papercraftRings: extracted.rings,
+        height: targetHeight,
       };
+      setAnalysis(result);
 
-      if (data.fittingType === "papercraft_loft") {
-        next.papercraftTitle = data.objectName || "Custom Photo Papercraft";
-        next.papercraftSides = Math.max(4, Math.min(12, Math.round(data.papercraftSides || 7)));
-        if (Array.isArray(data.papercraftRings) && data.papercraftRings.length >= 2) {
-          next.papercraftRings = data.papercraftRings;
-        }
-      } else {
-        if (data.inletWidth) next.inletWidth = data.inletWidth;
-        if (data.inletDepth) next.inletDepth = data.inletDepth;
-        if (data.inletDiameter) next.inletDiameter = data.inletDiameter;
-        if (data.outletWidth) next.outletWidth = data.outletWidth;
-        if (data.outletDepth) next.outletDepth = data.outletDepth;
-        if (data.outletDiameter) next.outletDiameter = data.outletDiameter;
-        if (data.elbowAngle) next.elbowAngle = data.elbowAngle;
-        if (data.goreCount) next.goreCount = data.goreCount;
-      }
-
-      onApplyParams(next);
+      onApplyParams({
+        ...params,
+        fittingType: "papercraft_loft",
+        height: targetHeight,
+        materialPreset: "kraft",
+        seamLockType: "glue_tab",
+        papercraftTitle: extracted.objectName,
+        papercraftSides: extracted.sides,
+        papercraftRings: extracted.rings,
+      });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not analyze uploaded image.");
     } finally {

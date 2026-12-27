@@ -50,6 +50,7 @@ interface FlatPatternBlueprintProps {
 }
 
 const PAPER_CATEGORIES: PaperCategory[] = [
+  "Standard Fabric Cuts & Bolts",
   "US Architectural (ARCH)",
   "US ANSI & Office",
   "ISO Architectural (A-Series)",

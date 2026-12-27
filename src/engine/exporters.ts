@@ -1,4 +1,12 @@
-import { BuiltFitting, NestedSheet, NestingResult, PaperSpec } from "../types/fitting";
+import {
+  BuiltFitting,
+  CrochetPatternDocument,
+  FittingParams,
+  NestedSheet,
+  NestingResult,
+  PaperSpec,
+  SavedPreset,
+} from "../types/fitting";
 import { mapPointToNestedSheet } from "./nester";
 
 export interface ExportOptions {
@@ -510,4 +518,223 @@ export function computePrintTilePlan(
     scaledPatternW,
     scaledPatternH,
   };
+}
+
+export function triggerBinaryDownload(
+  data: ArrayBuffer | Uint8Array,
+  filename: string,
+  mimeType: string
+) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+    type: mimeType,
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Generates GitHub-Flavored Markdown (.md) for an amigurumi crochet pattern
+ * with optional YAML front-matter, yarn table, stitch key, and checkable round lists.
+ */
+export function generateCrochetMarkdown(
+  pattern: CrochetPatternDocument,
+  includeFrontMatter = true
+): string {
+  const lines: string[] = [];
+
+  if (includeFrontMatter) {
+    lines.push("---");
+    lines.push(`title: "${pattern.characterName} Amigurumi Crochet Pattern"`);
+    lines.push(`series: "${pattern.series}"`);
+    lines.push(`skill_level: "${pattern.skillLevel}"`);
+    lines.push(`terminology: "${pattern.terminology}"`);
+    lines.push(`finished_height: "${pattern.finishedHeightDisplay}"`);
+    lines.push(`yarn_weight: "${pattern.yarnWeightLabel}"`);
+    lines.push(`hook_size: "${pattern.hookSizeLabel}"`);
+    lines.push("---");
+    lines.push("");
+  }
+
+  lines.push(`# ${pattern.characterName} — Amigurumi Crochet Pattern`);
+  lines.push("");
+  lines.push(`> ${pattern.tagline}`);
+  lines.push("");
+  lines.push("## Specifications");
+  lines.push("");
+  lines.push("| Spec | Details |");
+  lines.push("| :--- | :--- |");
+  lines.push(`| **Series** | ${pattern.series} |`);
+  lines.push(`| **Finished Height** | ${pattern.finishedHeightDisplay} |`);
+  lines.push(`| **Skill Level** | ${pattern.skillLevel} |`);
+  lines.push(`| **Terminology** | ${pattern.terminology} Terms |`);
+  lines.push(`| **Yarn Weight** | ${pattern.yarnWeightLabel} |`);
+  lines.push(`| **Hook Size** | ${pattern.hookSizeLabel} |`);
+  lines.push(`| **Gauge** | ${pattern.gaugeLabel} |`);
+  lines.push(`| **Eyes & Face** | ${pattern.safetyEyesLabel} |`);
+  lines.push(`| **Stuffing** | ${pattern.stuffingLabel} |`);
+  lines.push("");
+
+  lines.push("## Yarn Palette & Estimated Yardage");
+  lines.push("");
+  lines.push("| Color | Hex | Est. Yardage | Weight | Usage |");
+  lines.push("| :--- | :--- | ---: | ---: | :--- |");
+  for (const y of pattern.yarnList) {
+    lines.push(
+      `| **${y.colorName}** | \`${y.hex}\` | ~${y.yards} yd | ${y.grams} g | ${y.usage} |`
+    );
+  }
+  lines.push("");
+
+  lines.push(`## Stitch Key (${pattern.terminology} Terms)`);
+  lines.push("");
+  lines.push("| Code | Meaning |");
+  lines.push("| :--- | :--- |");
+  for (const ab of pattern.abbreviations) {
+    lines.push(`| \`${ab.code}\` | ${ab.meaning} |`);
+  }
+  lines.push("");
+
+  lines.push("## Round-by-Round Instructions");
+  lines.push("");
+  for (const part of pattern.parts) {
+    lines.push(`### ${part.name} (Make ${part.quantity})`);
+    lines.push("");
+    lines.push(
+      `**Yarn:** ${part.yarnColorName} (\`${part.yarnColorHex}\`) · **Construction:** ${
+        part.stuffed ? "Stuff firmly as you go" : "Flat / unstuffed"
+      }`
+    );
+    lines.push("");
+    for (const r of part.rounds) {
+      const note = r.note ? ` — *${r.note}*` : "";
+      lines.push(`- [ ] **${r.roundLabel}:** ${r.instruction} **(${r.stitchCount} sts)**${note}`);
+    }
+    lines.push("");
+    lines.push(`*Finishing:* ${part.finishingNote}`);
+    lines.push("");
+  }
+
+  lines.push("## Assembly & Finishing Checklist");
+  lines.push("");
+  pattern.assemblySteps.forEach((step, idx) => {
+    lines.push(`- [ ] **Step ${idx + 1}:** ${step}`);
+  });
+  lines.push("");
+
+  return lines.join("\n");
+}
+
+export function serializePresetBundle(
+  params: FittingParams,
+  savedPresets: SavedPreset[]
+): string {
+  return JSON.stringify(
+    {
+      format: "foldcraft-preset-bundle",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      activeParams: params,
+      savedPresets,
+    },
+    null,
+    2
+  );
+}
+
+export function parsePresetBundle(rawJson: string): {
+  activeParams?: Partial<FittingParams>;
+  savedPresets?: SavedPreset[];
+} | null {
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.activeParams && typeof parsed.activeParams === "object") {
+      return {
+        activeParams: parsed.activeParams as Partial<FittingParams>,
+        savedPresets: Array.isArray(parsed.savedPresets)
+          ? (parsed.savedPresets as SavedPreset[])
+          : undefined,
+      };
+    }
+    if (typeof parsed.fittingType === "string") {
+      return { activeParams: parsed as Partial<FittingParams> };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Downloads a 100% self-contained single-file HTML copy of FoldCraft (`index.html`)
+ * ready to upload straight to GitHub Pages or open offline from disk.
+ * Works both inside an already-bundled standalone HTML file AND in the live dev server.
+ */
+export async function downloadStandaloneHtml(): Promise<{
+  ok: boolean;
+  mode: "self" | "server";
+  error?: string;
+}> {
+  const inlineScript = document.getElementById("foldcraft-inline-bundle");
+  if (inlineScript && inlineScript.textContent && inlineScript.textContent.trim().length > 100) {
+    const styleBlocks: string[] = [];
+    document.querySelectorAll("head style").forEach((styleEl) => {
+      styleBlocks.push(`<style>${styleEl.textContent ?? ""}</style>`);
+    });
+
+    const titleText = document.title || "FoldCraft — Offline 3D & Flat-Pattern Studio";
+    const descMeta =
+      document.querySelector('meta[name="description"]')?.getAttribute("content") ??
+      "Offline parametric 3D & flat-pattern studio for sheet metal, sewing, quilting, crochet, tabletop terrain, and papercraft.";
+
+    const safeScript = inlineScript.textContent.replace(/<\/script/gi, "<\\/script");
+    const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f8fafc" />
+    <title>${escapeXml(titleText)}</title>
+    <meta name="description" content="${escapeXml(descMeta)}" />
+    <meta property="og:title" content="${escapeXml(titleText)}" />
+    <meta property="og:description" content="${escapeXml(descMeta)}" />
+    ${styleBlocks.join("\n    ")}
+  </head>
+  <body class="bg-[#f8fafc] text-[#0f172a] antialiased">
+    <div id="root"></div>
+    <script id="foldcraft-inline-bundle" type="module">${safeScript}</script>
+  </body>
+</html>
+`;
+    triggerFileDownload(html, "index.html", "text/html;charset=utf-8");
+    return { ok: true, mode: "self" };
+  }
+
+  // Running inside Vite dev server: fetch the compiled single-file dist/index.html
+  try {
+    const res = await fetch("/api/standalone-html");
+    if (!res.ok) {
+      return {
+        ok: false,
+        mode: "server",
+        error: `Could not generate standalone HTML (HTTP ${res.status}).`,
+      };
+    }
+    const html = await res.text();
+    triggerFileDownload(html, "index.html", "text/html;charset=utf-8");
+    return { ok: true, mode: "server" };
+  } catch (err) {
+    return {
+      ok: false,
+      mode: "server",
+      error: err instanceof Error ? err.message : "Unable to download standalone HTML.",
+    };
+  }
 }

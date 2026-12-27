@@ -434,9 +434,18 @@ export type PrintPaperSize =
   | "craft_12x12"
   | "craft_12x24"
   | "laser_30x20"
-  | "poster_22x28";
+  | "poster_22x28"
+  | "fabric_fat_eighth"
+  | "fabric_fat_quarter"
+  | "fabric_half_yard_44"
+  | "fabric_yard_44"
+  | "fabric_yard_54"
+  | "fabric_yard_60"
+  | "fabric_2yard_44"
+  | "fabric_wide_108";
 
 export type PaperCategory =
+  | "Standard Fabric Cuts & Bolts"
   | "US Architectural (ARCH)"
   | "US ANSI & Office"
   | "ISO Architectural (A-Series)"

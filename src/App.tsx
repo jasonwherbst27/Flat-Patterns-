@@ -10,6 +10,8 @@ import {
 import { FittingParams, PrintPaperSize, SavedPreset } from "./types/fitting";
 import { DEFAULT_FITTING_PARAMS } from "./engine/presets";
 import { generateFitting } from "./engine/fittingGenerator";
+import { exportFittingToGLB } from "./engine/export3D";
+import { triggerBinaryDownload } from "./engine/exporters";
 import { ParameterSidebar } from "./components/ParameterSidebar";
 import { ScrubMode, Viewport3D } from "./components/Viewport3D";
 import { FlatPatternBlueprint, LayoutViewMode } from "./components/FlatPatternBlueprint";
@@ -47,6 +49,7 @@ export default function App() {
   const [partSpacing, setPartSpacing] = useState<number>(0.375);
   const [allowRotation, setAllowRotation] = useState<boolean>(true);
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+  const [glbExporting, setGlbExporting] = useState<boolean>(false);
 
   // Saved Presets in localStorage
   const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => {
@@ -66,10 +69,24 @@ export default function App() {
     }
   }, [savedPresets]);
 
-  // Keep partSpacing sensible when switching units (in <-> mm)
+  // Keep partSpacing and default stock/fabric size sensible when switching units or pattern families
   const handleParamsChange = (next: FittingParams) => {
     if (next.unit !== params.unit) {
       setPartSpacing(next.unit === "mm" ? 10 : 0.375);
+    }
+    if (next.fittingType !== params.fittingType) {
+      if (next.fittingType === "sewing_baby_shoe") {
+        setPaperSize("fabric_fat_quarter");
+        setLandscape(true);
+      } else if (next.fittingType === "sewing_baby_hat") {
+        setPaperSize("fabric_half_yard_44");
+        setLandscape(true);
+      } else if (next.fittingType === "sewing_quilt") {
+        setPaperSize("fabric_yard_44");
+        setLandscape(true);
+      } else if (paperSize.startsWith("fabric_")) {
+        setPaperSize("arch_d");
+      }
     }
     setParams(next);
   };
@@ -97,6 +114,43 @@ export default function App() {
       ...structuredClone(preset.params),
     };
     handleParamsChange(merged);
+  };
+
+  const handleImportPresets = (bundle: {
+    activeParams?: Partial<FittingParams>;
+    savedPresets?: SavedPreset[];
+  }) => {
+    if (bundle.activeParams) {
+      handleParamsChange({
+        ...DEFAULT_FITTING_PARAMS,
+        ...bundle.activeParams,
+      });
+    }
+    if (bundle.savedPresets && bundle.savedPresets.length > 0) {
+      setSavedPresets((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const incoming = bundle.savedPresets!.filter((p) => p && p.id && !existingIds.has(p.id));
+        return [...incoming, ...prev];
+      });
+    }
+  };
+
+  const handleQuickExportGLB = async () => {
+    setGlbExporting(true);
+    try {
+      const unfoldT = scrubMode === "unfold" ? scrubValue : 0;
+      const explodeT = scrubMode === "explode" ? scrubValue : 0;
+      const glb = await exportFittingToGLB(
+        builtFitting,
+        params.materialPreset,
+        unfoldT,
+        explodeT
+      );
+      const slug = builtFitting.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      triggerBinaryDownload(glb, `${slug}.glb`, "model/gltf-binary");
+    } finally {
+      setGlbExporting(false);
+    }
   };
 
   return (
@@ -146,7 +200,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               className="lg:hidden inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
-              aria-label="Open fitting dimensions and dictation"
+              aria-label="Open fitting parameters"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#1d4ed8]" />
               Specs
@@ -157,8 +211,8 @@ export default function App() {
             onClick={() => setExportModalOpen(true)}
             className="inline-flex items-center gap-1.5 min-h-[38px] lg:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold text-white bg-[#1d4ed8] rounded-lg hover:bg-[#1e40af] transition-colors whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 lg:hidden" />
-            <span className="hidden sm:inline">Export DXF / SVG</span>
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export Center</span>
             <span className="sm:hidden">Export</span>
           </button>
         </div>
@@ -178,6 +232,7 @@ export default function App() {
             onSavePreset={handleSavePreset}
             onDeletePreset={handleDeletePreset}
             onLoadPreset={handleLoadPreset}
+            onImportPresets={handleImportPresets}
           />
         )}
 
@@ -196,6 +251,8 @@ export default function App() {
               motionGuideOpen={motionGuideOpen}
               onToggleMotionGuide={() => setMotionGuideOpen((o) => !o)}
               onOpenMobileSpecs={() => setMobileDrawerOpen(true)}
+              onQuickExportGLB={() => void handleQuickExportGLB()}
+              glbExporting={glbExporting}
             />
           )}
 
@@ -259,11 +316,14 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Quick Export Modal / Mobile Bottom Sheet */}
+      {/* Unified Offline Export Center */}
       <ExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         fitting={builtFitting}
+        scrubMode={scrubMode}
+        scrubValue={scrubValue}
+        savedPresets={savedPresets}
         printScale={printScale}
         onPrintScaleChange={setPrintScale}
         paperSize={paperSize}

@@ -1,14 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  Loader2,
-  Mic,
-  MicOff,
+  Download,
   Plus,
   Send,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -50,6 +49,12 @@ import {
   SEAM_LOCK_SPECS,
   SHEET_GAUGES,
 } from "../engine/presets";
+import { parseOfflineCommand } from "../engine/offlineParser";
+import {
+  parsePresetBundle,
+  serializePresetBundle,
+  triggerFileDownload,
+} from "../engine/exporters";
 
 interface ParameterSidebarProps {
   params: FittingParams;
@@ -62,34 +67,10 @@ interface ParameterSidebarProps {
   onSavePreset: (name: string) => void;
   onDeletePreset: (id: string) => void;
   onLoadPreset: (preset: SavedPreset) => void;
-}
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  [index: number]: SpeechRecognitionAlternativeLike;
-  isFinal: boolean;
-  length: number;
-}
-
-interface SpeechRecognitionEventLike {
-  results: {
-    [index: number]: SpeechRecognitionResultLike;
-    length: number;
-  };
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
+  onImportPresets?: (bundle: {
+    activeParams?: Partial<FittingParams>;
+    savedPresets?: SavedPreset[];
+  }) => void;
 }
 
 function DimensionField({
@@ -155,21 +136,14 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
   onSavePreset,
   onDeletePreset,
   onLoadPreset,
+  onImportPresets,
 }) => {
-  const [dictationText, setDictationText] = useState("");
-  const [listening, setListening] = useState(false);
-  const [parsing, setParsing] = useState(false);
+  const [commandText, setCommandText] = useState("");
   const [parseFeedback, setParseFeedback] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [showExamples, setShowExamples] = useState(false);
   const [presetName, setPresetName] = useState("");
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-
-  useEffect(() => {
-    return () => {
-      recognitionRef.current?.stop();
-    };
-  }, []);
+  const importFileRef = useRef<HTMLInputElement | null>(null);
 
   const update = (patch: Partial<FittingParams>) => {
     onChange({ ...params, ...patch });
@@ -293,253 +267,32 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
     });
   };
 
-  const toggleVoiceDictation = () => {
-    setParseError(null);
-    if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
-      return;
-    }
-
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setParseError(
-        "Voice recognition is not supported in this browser. Type your fitting specification below."
-      );
-      return;
-    }
-
-    const recognition = new SpeechRec();
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.lang = "en-US";
-    recognitionRef.current = recognition;
-
-    let finalTranscript = "";
-    recognition.onresult = (event) => {
-      let combined = "";
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalTranscript = combined;
-        }
-      }
-      setDictationText(combined);
-    };
-
-    recognition.onerror = (event) => {
-      setListening(false);
-      if (event.error !== "no-speech") {
-        setParseError(`Microphone error: ${event.error}. You can also type your fitting specs.`);
-      }
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-      if (finalTranscript.trim()) {
-        void submitDictation(finalTranscript.trim());
-      }
-    };
-
-    setListening(true);
-    recognition.start();
-  };
-
-  const submitDictation = async (overrideText?: string) => {
-    const prompt = (overrideText ?? dictationText).trim();
+  const submitCommand = (overrideText?: string) => {
+    const prompt = (overrideText ?? commandText).trim();
     if (!prompt) return;
-    setParsing(true);
     setParseError(null);
     setParseFeedback(null);
 
-    try {
-      const resp = await fetch("/api/parse-dictation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript: prompt, currentUnit: params.unit }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || "Failed to parse dictation.");
-      }
-
-      const nextType = (data.fittingType as FittingType) || params.fittingType;
-      const inferredInlet: CrossSectionShape =
-        nextType === "round_reducer" || nextType === "round_elbow" || nextType === "pipe_tee"
-          ? "round"
-          : "square";
-      const inferredOutlet: CrossSectionShape =
-        nextType === "rect_taper" || nextType === "rect_elbow" ? "square" : "round";
-
-      const patch: Partial<FittingParams> = {
-        fittingType: nextType,
-        inletShape: inferredInlet,
-        outletShape: inferredOutlet,
-        unit: data.unit === "mm" ? "mm" : "in",
-      };
-
-      if (data.materialPreset) patch.materialPreset = data.materialPreset;
-      if (typeof data.inletWidth === "number" && data.inletWidth > 0) patch.inletWidth = data.inletWidth;
-      if (typeof data.inletDepth === "number" && data.inletDepth > 0) patch.inletDepth = data.inletDepth;
-      if (typeof data.inletDiameter === "number" && data.inletDiameter > 0)
-        patch.inletDiameter = data.inletDiameter;
-      if (typeof data.outletWidth === "number" && data.outletWidth > 0)
-        patch.outletWidth = data.outletWidth;
-      if (typeof data.outletDepth === "number" && data.outletDepth > 0)
-        patch.outletDepth = data.outletDepth;
-      if (typeof data.outletDiameter === "number" && data.outletDiameter > 0)
-        patch.outletDiameter = data.outletDiameter;
-      if (typeof data.height === "number" && data.height > 0) patch.height = data.height;
-      if (typeof data.offsetX === "number") patch.offsetX = data.offsetX;
-      if (typeof data.offsetY === "number") patch.offsetY = data.offsetY;
-      if (typeof data.throatRadius === "number" && data.throatRadius > 0)
-        patch.throatRadius = data.throatRadius;
-      if (typeof data.elbowAngle === "number" && data.elbowAngle >= 15)
-        patch.elbowAngle = data.elbowAngle;
-      if (typeof data.goreCount === "number" && data.goreCount >= 2)
-        patch.goreCount = Math.round(data.goreCount);
-      if (typeof data.branchAngle === "number" && data.branchAngle >= 30)
-        patch.branchAngle = data.branchAngle;
-      if (typeof data.branchLength === "number" && data.branchLength > 0)
-        patch.branchLength = data.branchLength;
-      if (typeof data.collarLength === "number" && data.collarLength > 0)
-        patch.collarLength = data.collarLength;
-      if (typeof data.roofPitch === "number" && data.roofPitch >= 0)
-        patch.roofPitch = data.roofPitch;
-      if (typeof data.eaveOverhang === "number" && data.eaveOverhang >= 0)
-        patch.eaveOverhang = data.eaveOverhang;
-      if (typeof data.removableRoof === "boolean") patch.removableRoof = data.removableRoof;
-      if (typeof data.includeOpenings === "boolean") patch.includeOpenings = data.includeOpenings;
-      if (typeof data.tabletopGrid === "boolean") patch.tabletopGrid = data.tabletopGrid;
-      if (data.facadeStyle) patch.facadeStyle = data.facadeStyle as FacadeStyle;
-      if (typeof data.stepCount === "number" && data.stepCount >= 3)
-        patch.stepCount = Math.round(data.stepCount);
-      if (typeof data.seamAllowance === "number" && data.seamAllowance >= 0)
-        patch.seamAllowance = data.seamAllowance;
-      if (typeof data.segments === "number" && data.segments >= 12)
-        patch.segments = Math.round(data.segments);
-      if (typeof data.papercraftTitle === "string" && data.papercraftTitle.trim())
-        patch.papercraftTitle = data.papercraftTitle.trim();
-      if (typeof data.papercraftSides === "number" && data.papercraftSides >= 4)
-        patch.papercraftSides = Math.round(data.papercraftSides);
-      if (Array.isArray(data.papercraftRings) && data.papercraftRings.length >= 2) {
-        patch.papercraftRings = data.papercraftRings;
-      }
-
-      // Sewing & Quilting dictated parameters
-      const targetScale = patch.unit === "mm" ? 25.4 : 1;
-      const roundU = (v: number) =>
-        patch.unit === "mm" ? Math.round(v * targetScale) : Math.round(v * 100) / 100;
-
-      if (data.babyShoeSize) {
-        patch.babyShoeSize = data.babyShoeSize as BabyShoeSize;
-        const spec = BABY_SHOE_SIZES.find((s) => s.id === data.babyShoeSize);
-        if (spec) {
-          if (patch.inletDepth === undefined) patch.inletDepth = roundU(spec.soleLengthIn);
-          if (patch.inletWidth === undefined) patch.inletWidth = roundU(spec.soleWidthIn);
-          if (patch.height === undefined) patch.height = roundU(spec.ankleHeightIn);
-        }
-      }
-      if (data.babyShoeStyle) patch.babyShoeStyle = data.babyShoeStyle as BabyShoeStyle;
-
-      if (data.babyHatSize) {
-        patch.babyHatSize = data.babyHatSize as BabyHatSize;
-        const spec = BABY_HAT_SIZES.find((s) => s.id === data.babyHatSize);
-        if (spec) {
-          if (patch.inletDiameter === undefined) patch.inletDiameter = roundU(spec.headCircIn);
-          if (patch.height === undefined) patch.height = roundU(spec.crownHeightIn);
-          if (patch.eaveOverhang === undefined) patch.eaveOverhang = roundU(spec.brimWidthIn);
-        }
-      }
-      if (data.babyHatStyle) patch.babyHatStyle = data.babyHatStyle as BabyHatStyle;
-      if (typeof data.includeChinTies === "boolean") patch.includeChinTies = data.includeChinTies;
-
-      if (data.quiltSizePreset) {
-        patch.quiltSizePreset = data.quiltSizePreset as QuiltSizePreset;
-        const qSpec = QUILT_SIZE_PRESETS.find((s) => s.id === data.quiltSizePreset);
-        if (qSpec) {
-          if (typeof data.quiltCols !== "number") patch.quiltCols = qSpec.cols;
-          if (typeof data.quiltRows !== "number") patch.quiltRows = qSpec.rows;
-          if (typeof data.quiltBlockSize !== "number") patch.quiltBlockSize = roundU(qSpec.blockSizeIn);
-          if (typeof data.quiltSashingWidth !== "number") patch.quiltSashingWidth = roundU(qSpec.sashingIn);
-          if (typeof data.quiltInnerBorderWidth !== "number")
-            patch.quiltInnerBorderWidth = roundU(qSpec.innerBorderIn);
-          if (typeof data.quiltOuterBorderWidth !== "number")
-            patch.quiltOuterBorderWidth = roundU(qSpec.outerBorderIn);
-        }
-      }
-      if (data.quiltDesign) patch.quiltDesign = data.quiltDesign as QuiltDesign;
-      if (typeof data.quiltCols === "number" && data.quiltCols >= 2)
-        patch.quiltCols = Math.min(6, Math.round(data.quiltCols));
-      if (typeof data.quiltRows === "number" && data.quiltRows >= 2)
-        patch.quiltRows = Math.min(6, Math.round(data.quiltRows));
-      if (typeof data.quiltBlockSize === "number" && data.quiltBlockSize > 0)
-        patch.quiltBlockSize = data.quiltBlockSize;
-      if (typeof data.quiltSashingWidth === "number" && data.quiltSashingWidth >= 0)
-        patch.quiltSashingWidth = data.quiltSashingWidth;
-      if (data.quiltBorderStyle) patch.quiltBorderStyle = data.quiltBorderStyle as QuiltBorderStyle;
-      if (data.quiltBorderCorner) patch.quiltBorderCorner = data.quiltBorderCorner as QuiltBorderCorner;
-      if (typeof data.quiltInnerBorderWidth === "number" && data.quiltInnerBorderWidth >= 0)
-        patch.quiltInnerBorderWidth = data.quiltInnerBorderWidth;
-      if (typeof data.quiltOuterBorderWidth === "number" && data.quiltOuterBorderWidth >= 0)
-        patch.quiltOuterBorderWidth = data.quiltOuterBorderWidth;
-      if (data.quiltPalette) patch.quiltPalette = data.quiltPalette as QuiltPaletteId;
-      if (typeof data.quiltAlternateBlocks === "boolean")
-        patch.quiltAlternateBlocks = data.quiltAlternateBlocks;
-
-      // Crochet Amigurumi Character dictated parameters
-      if (data.crochetCharacter) {
-        patch.crochetCharacter = data.crochetCharacter as CrochetCharacterId;
-        const cSpec = CROCHET_CHARACTERS.find((c) => c.id === data.crochetCharacter);
-        if (cSpec && patch.height === undefined) {
-          patch.height = roundU(cSpec.defaultHeightIn);
-        }
-      }
-      if (data.crochetYarnWeight) {
-        patch.crochetYarnWeight = data.crochetYarnWeight as CrochetYarnWeight;
-      }
-      if (data.crochetTerminology === "US" || data.crochetTerminology === "UK") {
-        patch.crochetTerminology = data.crochetTerminology;
-      }
-      if (typeof data.crochetIncludeAccessories === "boolean") {
-        patch.crochetIncludeAccessories = data.crochetIncludeAccessories;
-      }
-
-      // Apply sensible defaults when switching to tabletop, sewing, or crochet categories
-      if (nextType.startsWith("tabletop_")) {
-        patch.seamLockType = "glue_tab";
-        if (!patch.materialPreset) patch.materialPreset = "kraft";
-      } else if (nextType === "crochet_character") {
-        patch.seamLockType = "sewing_seam";
-        patch.seamAllowance = 0;
-        if (!patch.materialPreset) patch.materialPreset = "yarn";
-      } else if (nextType.startsWith("sewing_")) {
-        patch.seamLockType = "sewing_seam";
-        if (nextType === "sewing_baby_shoe") {
-          if (!patch.materialPreset) patch.materialPreset = "leather";
-          patch.gaugeId = "soft_leather";
-          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.375);
-        } else if (nextType === "sewing_baby_hat") {
-          if (!patch.materialPreset) patch.materialPreset = "cotton";
-          patch.gaugeId = "quilting_cotton";
-          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.375);
-        } else if (nextType === "sewing_quilt") {
-          if (!patch.materialPreset) patch.materialPreset = "cotton";
-          patch.gaugeId = "quilting_cotton";
-          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.25);
-        }
-      }
-
+    const { patch, summary } = parseOfflineCommand(prompt, params.unit);
+    if (Object.keys(patch).length > 0) {
       onChange({ ...params, ...patch });
-      setParseFeedback(data.summary || "Updated fitting parameters.");
-    } catch (err: unknown) {
-      setParseError(err instanceof Error ? err.message : "Could not parse specification.");
-    } finally {
-      setParsing(false);
+    }
+    setParseFeedback(summary);
+  };
+
+  const handleImportJsonFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parsePresetBundle(text);
+      if (!parsed) {
+        setParseError("Could not read FoldCraft JSON preset file.");
+        return;
+      }
+      onImportPresets?.(parsed);
+      setParseError(null);
+      setParseFeedback(`Imported presets from ${file.name}.`);
+    } catch {
+      setParseError("Could not import JSON preset file.");
     }
   };
 
@@ -609,10 +362,10 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-4 py-4 pb-8 lg:pb-4 space-y-6 pb-safe">
-        {/* 1. Voice & Natural-Language Fitting Dictation */}
+        {/* 1. Offline Quick-Command Parser (Zero Audio / Zero Network) */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-slate-900">Dictate Fitting</h3>
+            <h3 className="text-xs font-semibold text-slate-900">Quick Command</h3>
             <button
               type="button"
               onClick={() => setShowExamples((s) => !s)}
@@ -625,53 +378,29 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           <div className="flex items-start gap-2 lg:gap-1.5">
             <textarea
               rows={2}
-              value={dictationText}
-              onChange={(e) => setDictationText(e.target.value)}
+              value={commandText}
+              onChange={(e) => setCommandText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  void submitDictation();
+                  submitCommand();
                 }
               }}
-              placeholder='e.g. "crochet Bender 10 in", "size 5 toddler moccasin", or "queen star quilt"'
+              placeholder='e.g. "Bender 10 in UK", "size 5 toddler moccasin", or "12x12 to 8 round 14 tall"'
               className="flex-1 px-3 py-2 text-base lg:text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 resize-none focus:outline-none focus:border-[#1d4ed8]"
             />
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={toggleVoiceDictation}
-                className={`w-11 h-11 lg:w-8 lg:h-8 inline-flex items-center justify-center rounded-lg border transition-colors ${
-                  listening
-                    ? "bg-red-600 border-red-600 text-white"
-                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-                title={listening ? "Stop voice dictation" : "Start voice dictation"}
-                aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
-              >
-                {listening ? <MicOff className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <Mic className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
-              </button>
-              <button
-                type="button"
-                disabled={parsing || !dictationText.trim()}
-                onClick={() => void submitDictation()}
-                className="w-11 h-11 lg:w-8 lg:h-8 inline-flex items-center justify-center rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] disabled:opacity-45 transition-colors"
-                title="Apply dictated dimensions"
-                aria-label="Apply dictated dimensions"
-              >
-                {parsing ? (
-                  <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={!commandText.trim()}
+              onClick={() => submitCommand()}
+              className="w-11 h-11 lg:w-9 lg:h-9 inline-flex items-center justify-center rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] disabled:opacity-45 transition-colors shrink-0"
+              title="Apply quick command"
+              aria-label="Apply quick command"
+            >
+              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+            </button>
           </div>
 
-          {listening && (
-            <p className="text-[11px] font-medium text-red-600">
-              Listening… speak your fitting type and dimensions.
-            </p>
-          )}
           {parseFeedback && (
             <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-relaxed">
               {parseFeedback}
@@ -690,9 +419,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   key={ex}
                   type="button"
                   onClick={() => {
-                    setDictationText(ex);
+                    setCommandText(ex);
                     setShowExamples(false);
-                    void submitDictation(ex);
+                    submitCommand(ex);
                   }}
                   className="w-full text-left text-[11px] text-slate-600 hover:text-slate-900 hover:bg-slate-50 px-2 py-1.5 rounded border border-slate-100 transition-colors leading-snug"
                 >
@@ -2449,11 +2178,47 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
         <hr className="border-slate-100" />
 
-        {/* 5. Saved Local Presets */}
+        {/* 5. Saved Local Presets + JSON Backup */}
         <section className="space-y-2.5">
-          <div className="flex items-center gap-1.5">
-            <Bookmark className="w-3.5 h-3.5 text-slate-400" />
-            <h3 className="text-xs font-semibold text-slate-900">Saved Fittings</h3>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Bookmark className="w-3.5 h-3.5 text-slate-400" />
+              <h3 className="text-xs font-semibold text-slate-900">Saved Fittings</h3>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleImportJsonFile(f);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => importFileRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                title="Import JSON presets"
+              >
+                <Upload className="w-3 h-3" />
+                Import
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const json = serializePresetBundle(params, savedPresets);
+                  triggerFileDownload(json, "foldcraft-presets.json", "application/json");
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                title="Export active settings & presets as JSON"
+              >
+                <Download className="w-3 h-3" />
+                JSON
+              </button>
+            </div>
           </div>
           <div className="flex items-center gap-1.5">
             <input

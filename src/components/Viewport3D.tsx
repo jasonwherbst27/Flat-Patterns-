@@ -3,27 +3,39 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
+  Box,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clapperboard,
+  Eye,
   Layers,
+  Orbit,
   Pause,
   Play,
   RotateCcw,
+  Scissors,
   Sparkles,
   UnfoldHorizontal,
 } from "lucide-react";
 import { BuiltFitting, MaterialPreset } from "../types/fitting";
 import { evaluatePieceAtUnfold, faceNormal } from "../engine/geometryMath";
+import { computeSmoothNormals } from "../engine/export3D";
 import {
   createContactShadowTexture,
   createDraftingFloorTexture,
   createMaterialBundle,
+  createStudioBackdropFloorTexture,
   MaterialBundle,
 } from "../three/materials";
+import {
+  buildFinishedProductGroup,
+  FinishedProductResult,
+} from "../three/finishedProductBuilder";
 
 export type ScrubMode = "unfold" | "explode";
+export type RenderStyleMode = "finished" | "pattern";
 
 interface Viewport3DProps {
   fitting: BuiltFitting;
@@ -36,6 +48,8 @@ interface Viewport3DProps {
   motionGuideOpen: boolean;
   onToggleMotionGuide: () => void;
   onOpenMobileSpecs?: () => void;
+  onQuickExportGLB?: () => void;
+  glbExporting?: boolean;
 }
 
 const MATERIAL_SWATCHES: Array<{ id: MaterialPreset; label: string; color: string }> = [
@@ -52,92 +66,6 @@ const MATERIAL_SWATCHES: Array<{ id: MaterialPreset; label: string; color: strin
 
 const _faceColor = new THREE.Color();
 
-/**
- * Computes crease-aware smooth vertex normals on non-indexed triangle soup
- * so sculpted crochet amigurumi shells look soft and plush while keeping sharp seams crisp.
- */
-function computeSmoothNormals(positions: number[], cosThreshold = 0.42): Float32Array {
-  const triCount = Math.floor(positions.length / 9);
-  const faceNormals = new Float32Array(triCount * 3);
-  const faceAreas = new Float32Array(triCount);
-  const buckets = new Map<string, number[]>();
-
-  for (let t = 0; t < triCount; t++) {
-    const i = t * 9;
-    const ax = positions[i], ay = positions[i + 1], az = positions[i + 2];
-    const bx = positions[i + 3], by = positions[i + 4], bz = positions[i + 5];
-    const cx = positions[i + 6], cy = positions[i + 7], cz = positions[i + 8];
-    const abx = bx - ax, aby = by - ay, abz = bz - az;
-    const acx = cx - ax, acy = cy - ay, acz = cz - az;
-    const nx = aby * acz - abz * acy;
-    const ny = abz * acx - abx * acz;
-    const nz = abx * acy - aby * acx;
-    const len = Math.hypot(nx, ny, nz);
-    if (len > 1e-8) {
-      faceNormals[t * 3] = nx / len;
-      faceNormals[t * 3 + 1] = ny / len;
-      faceNormals[t * 3 + 2] = nz / len;
-      faceAreas[t] = len;
-    } else {
-      faceNormals[t * 3 + 1] = 1;
-      faceAreas[t] = 0;
-    }
-
-    for (let v = 0; v < 3; v++) {
-      const vi = i + v * 3;
-      const key = `${Math.round(positions[vi] * 500)},${Math.round(positions[vi + 1] * 500)},${Math.round(positions[vi + 2] * 500)}`;
-      let list = buckets.get(key);
-      if (!list) {
-        list = [];
-        buckets.set(key, list);
-      }
-      list.push(t);
-    }
-  }
-
-  const out = new Float32Array(positions.length);
-  for (let t = 0; t < triCount; t++) {
-    const fnx = faceNormals[t * 3];
-    const fny = faceNormals[t * 3 + 1];
-    const fnz = faceNormals[t * 3 + 2];
-    const i = t * 9;
-    for (let v = 0; v < 3; v++) {
-      const vi = i + v * 3;
-      const key = `${Math.round(positions[vi] * 500)},${Math.round(positions[vi + 1] * 500)},${Math.round(positions[vi + 2] * 500)}`;
-      const adj = buckets.get(key);
-      let sx = fnx * faceAreas[t];
-      let sy = fny * faceAreas[t];
-      let sz = fnz * faceAreas[t];
-      if (adj && adj.length > 1) {
-        for (let k = 0; k < adj.length; k++) {
-          const ot = adj[k];
-          if (ot === t) continue;
-          const onx = faceNormals[ot * 3];
-          const ony = faceNormals[ot * 3 + 1];
-          const onz = faceNormals[ot * 3 + 2];
-          if (fnx * onx + fny * ony + fnz * onz >= cosThreshold) {
-            const w = faceAreas[ot];
-            sx += onx * w;
-            sy += ony * w;
-            sz += onz * w;
-          }
-        }
-      }
-      const slen = Math.hypot(sx, sy, sz);
-      if (slen > 1e-8) {
-        out[vi] = sx / slen;
-        out[vi + 1] = sy / slen;
-        out[vi + 2] = sz / slen;
-      } else {
-        out[vi] = fnx;
-        out[vi + 1] = fny;
-        out[vi + 2] = fnz;
-      }
-    }
-  }
-  return out;
-}
-
 type CameraPreset = "iso" | "front" | "top" | "side";
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({
@@ -151,24 +79,39 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
   motionGuideOpen,
   onToggleMotionGuide,
   onOpenMobileSpecs,
+  onQuickExportGLB,
+  glbExporting,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [renderStyle, setRenderStyle] = useState<RenderStyleMode>("finished");
   const [isPlaying, setIsPlaying] = useState(false);
+  const [turntableOn, setTurntableOn] = useState(false);
+  const [showcaseOn, setShowcaseOn] = useState(false);
   const [guideStepIdx, setGuideStepIdx] = useState(0);
   const [webglLost, setWebglLost] = useState(false);
 
   // Refs synced to the imperative Three.js runtime so React UI never tears down the WebGL context
   const fittingRef = useRef(fitting);
   fittingRef.current = fitting;
+  const materialPresetRef = useRef(materialPreset);
+  materialPresetRef.current = materialPreset;
+  const renderStyleRef = useRef(renderStyle);
+  renderStyleRef.current = renderStyle;
   const scrubModeRef = useRef(scrubMode);
   scrubModeRef.current = scrubMode;
   const scrubTargetRef = useRef(scrubValue);
   scrubTargetRef.current = scrubValue;
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+  const turntableRef = useRef(turntableOn);
+  turntableRef.current = turntableOn;
+  const showcaseRef = useRef(showcaseOn);
+  showcaseRef.current = showcaseOn;
   const onScrubChangeRef = useRef(onScrubChange);
   onScrubChangeRef.current = onScrubChange;
+  const onScrubModeChangeRef = useRef(onScrubModeChange);
+  onScrubModeChangeRef.current = onScrubModeChange;
   const motionGuideOpenRef = useRef(motionGuideOpen);
   motionGuideOpenRef.current = motionGuideOpen;
   const guideStepIdxRef = useRef(guideStepIdx);
@@ -176,7 +119,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
   // Imperative bridge functions exposed by the Three.js setup effect
   const sceneBridgeRef = useRef<{
-    rebuildGeometry: (unfoldT: number, explodeT: number) => void;
+    rebuildGeometry: (unfoldT: number, explodeT: number, forceShowcase?: boolean) => void;
     updateMaterial: (preset: MaterialPreset, ghost: boolean) => void;
     updateMotionGuide: () => void;
     setCameraPreset: (preset: CameraPreset) => void;
@@ -269,12 +212,18 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     rimLight.position.set(-28, 22, -26);
     scene.add(rimLight);
 
-    // Grounded Architectural Drafting Floor & Soft Contact Shadow
+    // Subtle warm bounce fill light for Finished Product studio mode
+    const fillLight = new THREE.DirectionalLight(0xfff4e4, 0.45);
+    fillLight.position.set(-22, 16, 26);
+    scene.add(fillLight);
+
+    // Grounded Architectural Drafting Floor & Warm Boutique Studio Floor + Soft Contact Shadow
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const floorTex = createDraftingFloorTexture(maxAniso);
+    const draftingFloorTex = createDraftingFloorTexture(maxAniso);
+    const studioFloorTex = createStudioBackdropFloorTexture(maxAniso);
     const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.92,
+      map: studioFloorTex,
+      roughness: 0.94,
       metalness: 0.0,
       polygonOffset: true,
       polygonOffsetFactor: 2,
@@ -285,6 +234,26 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     floorMesh.position.y = -0.04;
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
+
+    const STUDIO_BG = new THREE.Color(0xf4f1ea);
+    const DRAFTING_BG = new THREE.Color(0xedf1f6);
+    let lastBackdropFinished: boolean | null = null;
+    const applyBackdropStyle = (isFinished: boolean) => {
+      if (lastBackdropFinished === isFinished) return;
+      lastBackdropFinished = isFinished;
+      const bg = isFinished ? STUDIO_BG : DRAFTING_BG;
+      scene.background = bg;
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.copy(bg);
+      }
+      floorMat.map = isFinished ? studioFloorTex : draftingFloorTex;
+      floorMat.needsUpdate = true;
+      hemiLight.color.setHex(isFinished ? 0xfffcf6 : 0xeef6ff);
+      hemiLight.groundColor.setHex(isFinished ? 0xc8beac : 0x94a3b8);
+      hemiLight.intensity = isFinished ? 1.05 : 0.95;
+      keyLight.intensity = isFinished ? 1.68 : 1.55;
+      fillLight.intensity = isFinished ? 0.52 : 0.22;
+    };
 
     const contactShadowTex = createContactShadowTexture();
     const contactShadowMat = new THREE.MeshBasicMaterial({
@@ -298,6 +267,52 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     contactShadowMesh.position.y = -0.02;
     scene.add(contactShadowMesh);
 
+    // Subtle architectural drafting calibration rings for Turntable & Showcase motion graphics
+    const showcaseRingGroup = new THREE.Group();
+    showcaseRingGroup.position.y = -0.01;
+    showcaseRingGroup.visible = false;
+    const innerRingGeo = new THREE.RingGeometry(8.6, 8.76, 72);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0x1d4ed8,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const innerRingMesh = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRingMesh.rotation.x = -Math.PI / 2;
+    showcaseRingGroup.add(innerRingMesh);
+
+    const outerRingGeo = new THREE.RingGeometry(10.2, 10.3, 72);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0x64748b,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const outerRingMesh = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRingMesh.rotation.x = -Math.PI / 2;
+    showcaseRingGroup.add(outerRingMesh);
+
+    const tickPositions: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r0 = i % 6 === 0 ? 8.85 : 9.45;
+      const r1 = 10.1;
+      tickPositions.push(Math.cos(a) * r0, 0, Math.sin(a) * r0, Math.cos(a) * r1, 0, Math.sin(a) * r1);
+    }
+    const tickGeo = new THREE.BufferGeometry();
+    tickGeo.setAttribute("position", new THREE.Float32BufferAttribute(tickPositions, 3));
+    const tickMat = new THREE.LineBasicMaterial({
+      color: 0x1d4ed8,
+      transparent: true,
+      opacity: 0,
+    });
+    const tickLines = new THREE.LineSegments(tickGeo, tickMat);
+    showcaseRingGroup.add(tickLines);
+    scene.add(showcaseRingGroup);
+
     // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
@@ -306,9 +321,25 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     controls.minDistance = 3;
     controls.maxDistance = 480;
 
-    // Scene groups for fitting mesh, lines, and 3D motion-graphics overlay
+    // Scene groups for pattern mesh, finished-product showcase mesh, and 3D motion-graphics overlay
     const fittingGroup = new THREE.Group();
     scene.add(fittingGroup);
+
+    const showcaseProductGroup = new THREE.Group();
+    scene.add(showcaseProductGroup);
+
+    let activeShowcaseResult: FinishedProductResult | null = null;
+    let activeShowcaseKey = "";
+    const clearShowcaseProduct = () => {
+      while (showcaseProductGroup.children.length > 0) {
+        showcaseProductGroup.remove(showcaseProductGroup.children[0]);
+      }
+      if (activeShowcaseResult) {
+        activeShowcaseResult.dispose();
+        activeShowcaseResult = null;
+      }
+      activeShowcaseKey = "";
+    };
 
     const guideGroup = new THREE.Group();
     scene.add(guideGroup);
@@ -374,14 +405,61 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     // Keep track of animated highlight segments for the pulse bead
     let activeSweepSegments: Array<{ a: THREE.Vector3; b: THREE.Vector3 }> = [];
 
-    const rebuildGeometry = (unfoldT: number, explodeT: number) => {
-      clearGroup(fittingGroup);
+    const rebuildGeometry = (unfoldT: number, explodeT: number, forceShowcase = false) => {
       const fit = fittingRef.current;
-
-      // Normalize scale into a comfortable 3D studio world size (~16 units tall/wide)
       const worldScale = fit.params.unit === "mm" ? 1 / 25.4 : 1.0;
+      const isFinishedActive =
+        renderStyleRef.current === "finished" &&
+        unfoldT < 0.02 &&
+        explodeT < 0.02 &&
+        !motionGuideOpenRef.current;
+
+      applyBackdropStyle(isFinishedActive);
+
+      // Build or reuse realistic finished-product 3D showcase for clothing & Futurama figures
+      const showcaseKey = `${fit.title}|${fit.params.fittingType}|${materialPresetRef.current}|${fit.params.babyShoeStyle}|${fit.params.babyShoeSize}|${fit.params.babyHatStyle}|${fit.params.babyHatSize}|${fit.params.includeChinTies}|${fit.params.quiltDesign}|${fit.params.quiltPalette}|${fit.params.quiltBorderStyle}|${fit.params.quiltBorderCorner}|${fit.params.quiltCols}|${fit.params.quiltRows}|${fit.params.quiltBlockSize}|${fit.params.quiltSashingWidth}|${fit.params.quiltInnerBorderWidth}|${fit.params.quiltOuterBorderWidth}|${fit.params.quiltAlternateBlocks}|${fit.params.crochetCharacter}|${fit.params.crochetIncludeAccessories}|${fit.params.height}|${fit.params.inletWidth}|${fit.params.inletDepth}|${fit.params.inletDiameter}|${fit.params.eaveOverhang}|${fit.params.papercraftSides}|${fit.params.unit}`;
+
+      if (isFinishedActive) {
+        if (forceShowcase || activeShowcaseKey !== showcaseKey) {
+          clearShowcaseProduct();
+          activeShowcaseResult = buildFinishedProductGroup(
+            fit,
+            materialPresetRef.current,
+            maxAniso,
+            isSoftwareGl
+          );
+          activeShowcaseKey = showcaseKey;
+          if (activeShowcaseResult) {
+            showcaseProductGroup.add(activeShowcaseResult.group);
+          }
+        }
+      }
+
+      if (isFinishedActive && activeShowcaseResult) {
+        clearGroup(fittingGroup);
+        fittingGroup.visible = false;
+        showcaseProductGroup.visible = true;
+
+        const shadowSize = Math.max(8, activeShowcaseResult.boundingRadius * 2.65);
+        contactShadowMesh.scale.set(shadowSize / 24, shadowSize / 24, 1);
+        contactShadowMesh.position.x = activeShowcaseResult.center.x;
+        contactShadowMesh.position.z = activeShowcaseResult.center.z;
+        contactShadowMat.opacity = 0.58;
+
+        const ringScale = Math.max(0.45, activeShowcaseResult.boundingRadius / 6.5);
+        showcaseRingGroup.scale.set(ringScale, 1, ringScale);
+        showcaseRingGroup.position.x = activeShowcaseResult.center.x;
+        showcaseRingGroup.position.z = activeShowcaseResult.center.z;
+        return;
+      }
+
+      showcaseProductGroup.visible = false;
+      fittingGroup.visible = true;
+      clearGroup(fittingGroup);
+
       const isCrochet = fit.params.fittingType === "crochet_character";
       const isPlushCrochet = isCrochet && unfoldT < 0.25;
+      const hideDraftingOverlay = isPlushCrochet || isFinishedActive;
       const uvScale = isCrochet ? 0.16 : 0.08;
 
       const bodyPositions: number[] = [];
@@ -560,15 +638,15 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         bodyMesh.receiveShadow = !isSoftwareGl;
         fittingGroup.add(bodyMesh);
 
-        // Crisp dark outline edges (skipped for assembled plush crochet dolls so yarn silhouettes stay clean)
-        if (!isPlushCrochet) {
+        // Crisp dark outline edges (hidden in Finished Product mode & assembled plush crochet)
+        if (!hideDraftingOverlay) {
           const edgeGeo = new THREE.EdgesGeometry(bodyGeo, 18);
           const edgeLines = new THREE.LineSegments(edgeGeo, cutLineMat);
           fittingGroup.add(edgeLines);
         }
       }
 
-      if (tabPositions.length > 0) {
+      if (tabPositions.length > 0 && !isFinishedActive) {
         const tabGeo = new THREE.BufferGeometry();
         tabGeo.setAttribute("position", new THREE.Float32BufferAttribute(tabPositions, 3));
         tabGeo.computeVertexNormals();
@@ -576,19 +654,19 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         fittingGroup.add(tabMesh);
       }
 
-      if (cutEdgePositions.length > 0 && !isPlushCrochet) {
+      if (cutEdgePositions.length > 0 && !hideDraftingOverlay) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(cutEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, cutLineMat));
       }
 
-      if (foldEdgePositions.length > 0 && !isPlushCrochet) {
+      if (foldEdgePositions.length > 0 && !hideDraftingOverlay) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(foldEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, foldLineMat));
       }
 
-      if (rollEdgePositions.length > 0 && !isPlushCrochet) {
+      if (rollEdgePositions.length > 0 && !hideDraftingOverlay) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(rollEdgePositions, 3));
         fittingGroup.add(new THREE.LineSegments(geo, rollLineMat));
@@ -620,12 +698,17 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         fittingGroup.add(lines);
       }
 
-      // Scale contact shadow disc to match model footprint
+      // Scale contact shadow disc & motion-graphics calibration ring to match model footprint
       const shadowSize = Math.max(12, fit.boundingRadius3D * worldScale * 2.9 * (1 + unfoldT * 0.6));
       contactShadowMesh.scale.set(shadowSize / 24, shadowSize / 24, 1);
       contactShadowMesh.position.x = fit.modelCenter3D.x * worldScale * (1 - unfoldT);
       contactShadowMesh.position.z = fit.modelCenter3D.z * worldScale * (1 - unfoldT);
       contactShadowMat.opacity = Math.max(0.18, 0.65 - unfoldT * 0.35);
+
+      const ringScale = Math.max(0.55, (fit.boundingRadius3D * worldScale) / 6.5);
+      showcaseRingGroup.scale.set(ringScale, 1, ringScale);
+      showcaseRingGroup.position.x = fit.modelCenter3D.x * worldScale * (1 - unfoldT);
+      showcaseRingGroup.position.z = fit.modelCenter3D.z * worldScale * (1 - unfoldT);
     };
 
     const updateMotionGuide = () => {
@@ -708,21 +791,26 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       const fit = fittingRef.current;
       const worldScale = fit.params.unit === "mm" ? 1 / 25.4 : 1.0;
       const isFlat = scrubModeRef.current === "unfold" && scrubTargetRef.current > 0.7;
+      const useShowcaseBounds = !isFlat && showcaseProductGroup.visible && activeShowcaseResult;
       const rad = Math.max(
-        6,
+        4.2,
         isFlat
           ? Math.max(fit.totalBBox2D.width, fit.totalBBox2D.height) * worldScale * 0.55
-          : fit.boundingRadius3D * worldScale * 1.45
+          : useShowcaseBounds
+            ? activeShowcaseResult!.boundingRadius * 1.38
+            : fit.boundingRadius3D * worldScale * 1.45
       );
       const center = isFlat
         ? new THREE.Vector3(0, 0.5, 0)
-        : new THREE.Vector3(
-            fit.modelCenter3D.x * worldScale,
-            fit.modelCenter3D.y * worldScale,
-            fit.modelCenter3D.z * worldScale
-          );
+        : useShowcaseBounds
+          ? activeShowcaseResult!.center.clone()
+          : new THREE.Vector3(
+              fit.modelCenter3D.x * worldScale,
+              fit.modelCenter3D.y * worldScale,
+              fit.modelCenter3D.z * worldScale
+            );
 
-      const dist = rad * 2.4;
+      const dist = rad * 2.35;
       camTargetLook.copy(center);
       if (preset === "top") {
         camTargetPos.set(center.x, center.y + dist * 1.15, center.z + 0.01);
@@ -737,9 +825,17 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       requestRender();
     };
 
-    // Cancel scripted camera transition when user interacts manually
+    // Cancel scripted camera transition and yield turntable when user interacts manually
     controls.addEventListener("start", () => {
       camTransitionActive = false;
+      if (turntableRef.current) {
+        turntableRef.current = false;
+        setTurntableOn(false);
+      }
+      if (showcaseRef.current) {
+        showcaseRef.current = false;
+        setShowcaseOn(false);
+      }
     });
 
     // Animation & software-WebGL paced render scheduler
@@ -753,7 +849,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     let playDir = 1;
     let clockPrev = performance.now();
     let sweepPhase = 0;
+    let showcasePhase = 0;
+    let ringAlpha = 0;
+    let lastShowcaseUiSync = 0;
     const _sweepVec = new THREE.Vector3();
+    const _orbitOffset = new THREE.Vector3();
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -784,8 +884,54 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
         let needsMoreFrames = false;
 
-        // Auto-play scrub bar animation
-        if (isPlayingRef.current) {
+        // Choreographed Showcase Motion-Graphics Loop (14s cycle: 3D Orbit -> Exploded -> Flat Pattern -> 3D)
+        let goalUnfold = scrubModeRef.current === "unfold" ? scrubTargetRef.current : 0;
+        let goalExplode = scrubModeRef.current === "explode" ? scrubTargetRef.current : 0;
+
+        if (showcaseRef.current) {
+          showcasePhase = (showcasePhase + dt) % 14.0;
+          const smooth = (a: number, b: number, x: number) => {
+            const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+            return t * t * (3 - 2 * t);
+          };
+
+          if (showcasePhase < 2.2) {
+            goalUnfold = 0;
+            goalExplode = 0;
+          } else if (showcasePhase < 4.4) {
+            goalUnfold = 0;
+            goalExplode = smooth(2.2, 4.4, showcasePhase);
+          } else if (showcasePhase < 5.8) {
+            goalUnfold = 0;
+            goalExplode = 1;
+          } else if (showcasePhase < 7.2) {
+            goalUnfold = 0;
+            goalExplode = 1 - smooth(5.8, 7.2, showcasePhase);
+          } else if (showcasePhase < 9.6) {
+            goalUnfold = smooth(7.2, 9.6, showcasePhase);
+            goalExplode = 0;
+          } else if (showcasePhase < 11.4) {
+            goalUnfold = 1;
+            goalExplode = 0;
+          } else {
+            goalUnfold = 1 - smooth(11.4, 14.0, showcasePhase);
+            goalExplode = 0;
+          }
+
+          // Sync slider readout lightly (every ~120ms) without spamming React state
+          if (now - lastShowcaseUiSync > 120) {
+            lastShowcaseUiSync = now;
+            if (goalExplode > 0.02) {
+              if (scrubModeRef.current !== "explode") onScrubModeChangeRef.current("explode");
+              onScrubChangeRef.current(goalExplode);
+            } else {
+              if (scrubModeRef.current !== "unfold") onScrubModeChangeRef.current("unfold");
+              onScrubChangeRef.current(goalUnfold);
+            }
+          }
+          needsMoreFrames = true;
+        } else if (isPlayingRef.current) {
+          // Auto-play scrub bar animation
           let nextVal = scrubTargetRef.current + playDir * dt * 0.32;
           if (nextVal >= 1) {
             nextVal = 1;
@@ -796,11 +942,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           }
           scrubTargetRef.current = nextVal;
           onScrubChangeRef.current(nextVal);
+          goalUnfold = scrubModeRef.current === "unfold" ? nextVal : 0;
+          goalExplode = scrubModeRef.current === "explode" ? nextVal : 0;
           needsMoreFrames = true;
         }
-
-        const goalUnfold = scrubModeRef.current === "unfold" ? scrubTargetRef.current : 0;
-        const goalExplode = scrubModeRef.current === "explode" ? scrubTargetRef.current : 0;
 
         currentUnfold = THREE.MathUtils.damp(currentUnfold, goalUnfold, 11, dt);
         currentExplode = THREE.MathUtils.damp(currentExplode, goalExplode, 11, dt);
@@ -819,6 +964,37 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           rebuildGeometry(currentUnfold, currentExplode);
           lastBuiltUnfold = currentUnfold;
           lastBuiltExplode = currentExplode;
+        }
+
+        // Smooth 360° Turntable Orbit (active in Turntable OR Showcase mode)
+        const motionActive = turntableRef.current || showcaseRef.current;
+        if (motionActive && !camTransitionActive) {
+          const angularVel = showcaseRef.current ? 0.38 : 0.52;
+          const angle = angularVel * dt;
+          _orbitOffset.copy(camera.position).sub(controls.target);
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          const nx = _orbitOffset.x * cosA - _orbitOffset.z * sinA;
+          const nz = _orbitOffset.x * sinA + _orbitOffset.z * cosA;
+          _orbitOffset.x = nx;
+          _orbitOffset.z = nz;
+          camera.position.copy(controls.target).add(_orbitOffset);
+          camera.lookAt(controls.target);
+          needsMoreFrames = true;
+        }
+
+        // Animated floor calibration rings fade & rotate smoothly during motion graphics
+        const targetRingAlpha = motionActive ? 1 : 0;
+        ringAlpha = THREE.MathUtils.damp(ringAlpha, targetRingAlpha, 7, dt);
+        if (ringAlpha > 0.01) {
+          showcaseRingGroup.visible = true;
+          showcaseRingGroup.rotation.y += dt * (showcaseRef.current ? 0.28 : 0.18);
+          innerRingMat.opacity = ringAlpha * 0.36;
+          outerRingMat.opacity = ringAlpha * 0.24;
+          tickMat.opacity = ringAlpha * 0.32;
+          if (Math.abs(ringAlpha - targetRingAlpha) > 0.01) needsMoreFrames = true;
+        } else {
+          showcaseRingGroup.visible = false;
         }
 
         // Motion graphics pulse bead sweep along active geometric construction lines
@@ -893,17 +1069,17 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     requestRender();
 
     sceneBridgeRef.current = {
-      rebuildGeometry: (u, e) => {
+      rebuildGeometry: (u, e, forceShowcase = false) => {
         lastBuiltUnfold = -1;
         lastBuiltExplode = -1;
-        rebuildGeometry(u, e);
+        rebuildGeometry(u, e, forceShowcase);
         requestRender();
       },
       updateMaterial: (preset, ghost) => {
         materialBundle.dispose();
         materialBundle = createMaterialBundle(preset, maxAniso, ghost);
         lastBuiltUnfold = -1;
-        rebuildGeometry(currentUnfold, currentExplode);
+        rebuildGeometry(currentUnfold, currentExplode, true);
         requestRender();
       },
       updateMotionGuide: () => {
@@ -922,14 +1098,22 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
       clearGroup(fittingGroup);
+      clearShowcaseProduct();
       clearGroup(guideGroup);
       materialBundle.dispose();
-      floorTex.dispose();
+      draftingFloorTex.dispose();
+      studioFloorTex.dispose();
       floorMat.dispose();
       floorMesh.geometry.dispose();
       contactShadowTex.dispose();
       contactShadowMat.dispose();
       contactShadowMesh.geometry.dispose();
+      innerRingGeo.dispose();
+      innerRingMat.dispose();
+      outerRingGeo.dispose();
+      outerRingMat.dispose();
+      tickGeo.dispose();
+      tickMat.dispose();
       pulseSphereGeo.dispose();
       pulseSphereMat.dispose();
       apexSphereGeo.dispose();
@@ -950,22 +1134,28 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     };
   }, []);
 
-  // React to fitting geometry updates
+  // React to fitting geometry or Finished/Pattern render style updates
   useEffect(() => {
     const bridge = sceneBridgeRef.current;
     if (!bridge) return;
     const u = scrubMode === "unfold" ? scrubValue : 0;
     const e = scrubMode === "explode" ? scrubValue : 0;
-    bridge.rebuildGeometry(u, e);
+    bridge.rebuildGeometry(u, e, false);
     bridge.updateMotionGuide();
-  }, [fitting]);
+  }, [fitting, renderStyle]);
 
-  // Reframe camera smoothly when switching fitting families, quilt presets, or crochet characters
+  // Reframe camera smoothly when switching fitting families, styles, quilt presets, or crochet characters
   useEffect(() => {
     const bridge = sceneBridgeRef.current;
     if (!bridge) return;
-    bridge.setCameraPreset(fitting.params.fittingType === "sewing_quilt" ? "top" : "iso");
-  }, [fitting.params.fittingType, fitting.params.quiltSizePreset, fitting.params.crochetCharacter]);
+    bridge.setCameraPreset(fitting.params.fittingType === "sewing_quilt" ? "iso" : "iso");
+  }, [
+    fitting.params.fittingType,
+    fitting.params.babyShoeStyle,
+    fitting.params.babyHatStyle,
+    fitting.params.quiltSizePreset,
+    fitting.params.crochetCharacter,
+  ]);
 
   // React to material or motion guide ghost mode updates
   useEffect(() => {
@@ -975,16 +1165,22 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     bridge.updateMotionGuide();
   }, [materialPreset, motionGuideOpen, guideStepIdx]);
 
-  // React to scrub slider / mode / playback changes
+  // React to scrub slider / mode / playback / motion graphics changes
   useEffect(() => {
     sceneBridgeRef.current?.requestRender();
-  }, [scrubValue, scrubMode, isPlaying]);
+  }, [scrubValue, scrubMode, isPlaying, turntableOn, showcaseOn]);
 
   const activeSteps = fitting.motionGuide.steps;
   const activeStep = activeSteps[Math.min(guideStepIdx, activeSteps.length - 1)];
+  const showingFinishedBackdrop =
+    renderStyle === "finished" && scrubValue < 0.02 && !motionGuideOpen;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#edf1f6] select-none">
+    <div
+      className={`relative w-full h-full overflow-hidden select-none transition-colors duration-300 ${
+        showingFinishedBackdrop ? "bg-[#f4f1ea]" : "bg-[#edf1f6]"
+      }`}
+    >
       {/* Dedicated WebGL Mount Container (touch-none ensures smooth 1-finger orbit & 2-finger pinch zoom) */}
       <div ref={mountRef} className="w-full h-full touch-none" />
 
@@ -1113,10 +1309,47 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
         {!dockCollapsed && (
           <div className="pointer-events-auto w-full bg-white/96 border border-slate-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 shadow-md space-y-2 sm:space-y-2.5">
-            {/* Row 1: Primary Left-to-Right Unfold / Exploded Scrub Bar */}
+            {/* Row 1: Finished/Pattern Toggle + Unfold/Exploded Scrub Bar */}
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              {/* Mode Toggle + Play Button */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+              {/* View Style + Mode Toggle + Play Button */}
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start overflow-x-auto no-scrollbar">
+                {/* Finished Product vs Pattern Draft Toggle */}
+                <div className="flex items-center p-0.5 bg-slate-100 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenderStyle("finished");
+                      if (scrubValue > 0.01) {
+                        setIsPlaying(false);
+                        setShowcaseOn(false);
+                        onScrubChange(0);
+                      }
+                    }}
+                    title="Realistic finished product appearance"
+                    className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      renderStyle === "finished" && scrubValue < 0.02
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Finished
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenderStyle("pattern")}
+                    title="Technical unfoldable pattern mesh with seam & fold lines"
+                    className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      renderStyle === "pattern" || scrubValue >= 0.02
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    Pattern
+                  </button>
+                </div>
+
                 <div className="flex items-center p-0.5 bg-slate-100 rounded-lg shrink-0">
                   <button
                     type="button"
@@ -1243,6 +1476,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
                   type="button"
                   onClick={() => {
                     setIsPlaying(false);
+                    setTurntableOn(false);
+                    setShowcaseOn(false);
                     onScrubChange(0);
                     sceneBridgeRef.current?.setCameraPreset("iso");
                   }}
@@ -1255,17 +1490,61 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
                 <div className="w-px h-4 bg-slate-200 mx-0.5" />
                 <button
                   type="button"
+                  onClick={() => {
+                    setShowcaseOn(false);
+                    setTurntableOn((t) => !t);
+                  }}
+                  title="Smooth 360° turntable orbit"
+                  className={`inline-flex items-center gap-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    turntableOn
+                      ? "bg-[#1d4ed8] text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <Orbit className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Turntable</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setTurntableOn(false);
+                    setShowcaseOn((s) => !s);
+                  }}
+                  title="Choreographed 3D -> Exploded -> Flat motion-graphics showcase"
+                  className={`inline-flex items-center gap-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    showcaseOn
+                      ? "bg-[#1d4ed8] text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <Clapperboard className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Showcase</span>
+                </button>
+                <button
+                  type="button"
                   onClick={onToggleMotionGuide}
-                  className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     motionGuideOpen
                       ? "bg-[#1d4ed8] text-white"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">3D Motion Guide</span>
-                  <span className="sm:hidden">Guide</span>
+                  <span className="hidden sm:inline">Guide</span>
                 </button>
+                {onQuickExportGLB && (
+                  <button
+                    type="button"
+                    disabled={glbExporting}
+                    onClick={onQuickExportGLB}
+                    title="One-click export colored 3D .GLB model for GitHub Pages"
+                    className="inline-flex items-center gap-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-xs font-medium rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    <span>{glbExporting ? "..." : "GLB"}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Check, Copy, Printer, RotateCcw } from "lucide-react";
+import { Check, Copy, FileDown, Printer, RotateCcw } from "lucide-react";
 import { CrochetPatternDocument } from "../types/fitting";
+import { generateCrochetMarkdown, triggerFileDownload } from "../engine/exporters";
 
 interface CrochetPatternSheetProps {
   pattern: CrochetPatternDocument;
@@ -89,14 +90,26 @@ export const CrochetPatternSheet: React.FC<CrochetPatternSheetProps> = ({ patter
               </p>
             </div>
 
-            <div className="no-print flex items-center gap-2 shrink-0">
+            <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleCopy()}
                 className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? "Copied" : "Copy Pattern"}
+                {copied ? "Copied" : "Copy Text"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const md = generateCrochetMarkdown(pattern, true);
+                  const slug = pattern.characterName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                  triggerFileDownload(md, `${slug}-crochet-pattern.md`, "text/markdown;charset=utf-8");
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                Download .md
               </button>
               <button
                 type="button"
@@ -104,7 +117,7 @@ export const CrochetPatternSheet: React.FC<CrochetPatternSheetProps> = ({ patter
                 className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-medium rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Print Sheet
+                Print / Save PDF
               </button>
             </div>
           </div>
@@ -220,7 +233,7 @@ export const CrochetPatternSheet: React.FC<CrochetPatternSheetProps> = ({ patter
           {pattern.parts.map((part) => (
             <section
               key={part.id}
-              className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs"
+              className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs break-inside-avoid"
             >
               <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -293,7 +306,7 @@ export const CrochetPatternSheet: React.FC<CrochetPatternSheetProps> = ({ patter
         </div>
 
         {/* Assembly & Finishing Checklist */}
-        <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
+        <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs break-inside-avoid">
           <h3 className="text-sm font-semibold text-slate-900">Assembly &amp; Finishing</h3>
           <ol className="mt-3 space-y-2.5">
             {pattern.assemblySteps.map((step, idx) => {
