@@ -1,9 +1,19 @@
 import {
+  BabyHatSize,
+  BabyHatStyle,
+  BabyShoeSize,
+  BabyShoeStyle,
+  CrochetCharacterId,
+  CrochetYarnWeight,
   FacadeStyle,
   FittingParams,
   FittingType,
   PaperSpec,
   PapercraftRing,
+  QuiltBorderStyle,
+  QuiltDesign,
+  QuiltPaletteId,
+  QuiltSizePreset,
   SeamLockType,
   SheetGaugeSpec,
 } from "../types/fitting";
@@ -89,6 +99,30 @@ export const SHEET_GAUGES: SheetGaugeSpec[] = [
     defaultKFactor: 0.48,
     defaultBendRadiusIn: 0.04,
   },
+  {
+    id: "quilting_cotton",
+    label: "Quilting Cotton (145 gsm / 0.012 in)",
+    category: "Sewing & Quilting Fabrics",
+    thicknessIn: 0.012,
+    defaultKFactor: 0.5,
+    defaultBendRadiusIn: 0.01,
+  },
+  {
+    id: "canvas_linen",
+    label: "Linen / Midweight Canvas (240 gsm / 0.022 in)",
+    category: "Sewing & Quilting Fabrics",
+    thicknessIn: 0.022,
+    defaultKFactor: 0.5,
+    defaultBendRadiusIn: 0.02,
+  },
+  {
+    id: "soft_leather",
+    label: "Soft Baby Moccasin Leather (2–3 oz / 0.045 in)",
+    category: "Sewing & Quilting Fabrics",
+    thicknessIn: 0.045,
+    defaultKFactor: 0.5,
+    defaultBendRadiusIn: 0.04,
+  },
 ];
 
 export interface SeamLockSpec {
@@ -129,6 +163,382 @@ export const SEAM_LOCK_SPECS: SeamLockSpec[] = [
     recommendedAllowanceIn: 0.375,
     description: "22° tapered adhesive tab for crisp cardstock & architectural scale-model assembly.",
   },
+  {
+    id: "sewing_seam",
+    label: "Sewing / Quilting Seam Allowance",
+    recommendedAllowanceIn: 0.25,
+    description: "Uniform square fabric seam allowance (1/4\" for quilting, 3/8\" for baby shoes & hats) with stitch line.",
+  },
+];
+
+// ============================================================================
+// SEWING & QUILTING SIZE CHARTS, STYLES & PALETTES
+// ============================================================================
+
+export interface BabyShoeSizeSpec {
+  id: BabyShoeSize;
+  label: string;
+  ageRange: string;
+  soleLengthIn: number;
+  soleWidthIn: number;
+  ankleHeightIn: number;
+}
+
+export const BABY_SHOE_SIZES: BabyShoeSizeSpec[] = [
+  { id: "nb", label: "Newborn (Size 0 · 0–3M)", ageRange: "0–3M", soleLengthIn: 3.5, soleWidthIn: 1.75, ankleHeightIn: 1.6 },
+  { id: "s1", label: "Baby 1 (3–6M)", ageRange: "3–6M", soleLengthIn: 3.85, soleWidthIn: 1.9, ankleHeightIn: 1.75 },
+  { id: "s2", label: "Baby 2 (6–9M)", ageRange: "6–9M", soleLengthIn: 4.2, soleWidthIn: 2.05, ankleHeightIn: 1.85 },
+  { id: "s3", label: "Baby 3 (9–12M)", ageRange: "9–12M", soleLengthIn: 4.5, soleWidthIn: 2.15, ankleHeightIn: 2.0 },
+  { id: "s4", label: "Baby 4 (12–18M)", ageRange: "12–18M", soleLengthIn: 4.85, soleWidthIn: 2.25, ankleHeightIn: 2.15 },
+  { id: "s5", label: "Toddler 5 (18–24M)", ageRange: "18–24M", soleLengthIn: 5.2, soleWidthIn: 2.4, ankleHeightIn: 2.3 },
+  { id: "s6", label: "Toddler 6 (2–2.5Y)", ageRange: "2–2.5Y", soleLengthIn: 5.5, soleWidthIn: 2.5, ankleHeightIn: 2.45 },
+  { id: "s7", label: "Toddler 7 (2.5–3Y)", ageRange: "2.5–3Y", soleLengthIn: 5.85, soleWidthIn: 2.6, ankleHeightIn: 2.6 },
+  { id: "s8", label: "Toddler 8 (3–3.5Y)", ageRange: "3–3.5Y", soleLengthIn: 6.2, soleWidthIn: 2.75, ankleHeightIn: 2.75 },
+  { id: "s9", label: "Toddler 9 (3.5–4Y)", ageRange: "3.5–4Y", soleLengthIn: 6.5, soleWidthIn: 2.85, ankleHeightIn: 2.9 },
+  { id: "s10", label: "Toddler 10 (4Y)", ageRange: "4Y", soleLengthIn: 6.85, soleWidthIn: 2.95, ankleHeightIn: 3.05 },
+];
+
+export const BABY_SHOE_STYLES: Array<{ id: BabyShoeStyle; label: string; description: string }> = [
+  { id: "moccasin", label: "Soft-Sole Moccasin", description: "Gathered toe vamp, heel counter & elastic ankle fringe collar" },
+  { id: "mary_jane", label: "Mary Jane T-Strap", description: "Rounded toe vamp, heel quarter & button instep strap" },
+  { id: "bootie", label: "Cuffed Crib Bootie", description: "High-ankle cozy bootie with fold-over contrast cuff" },
+  { id: "oxford", label: "Toddler Lace-Up Oxford", description: "Structured vamp, twin eye-stay quarters & center tongue" },
+];
+
+export interface BabyHatSizeSpec {
+  id: BabyHatSize;
+  label: string;
+  headCircIn: number;
+  crownHeightIn: number;
+  brimWidthIn: number;
+}
+
+export const BABY_HAT_SIZES: BabyHatSizeSpec[] = [
+  { id: "preemie", label: "Preemie (13.5\" head)", headCircIn: 13.5, crownHeightIn: 4.5, brimWidthIn: 1.5 },
+  { id: "nb", label: "Newborn 0–3M (15\" head)", headCircIn: 15.0, crownHeightIn: 5.0, brimWidthIn: 1.75 },
+  { id: "3_6m", label: "Baby 3–6M (16.5\" head)", headCircIn: 16.5, crownHeightIn: 5.5, brimWidthIn: 2.0 },
+  { id: "6_12m", label: "Baby 6–12M (17.5\" head)", headCircIn: 17.5, crownHeightIn: 6.0, brimWidthIn: 2.25 },
+  { id: "12_24m", label: "Toddler 1–2Y (18.5\" head)", headCircIn: 18.5, crownHeightIn: 6.4, brimWidthIn: 2.5 },
+  { id: "2_4t", label: "Toddler 2–4T (19.5\" head)", headCircIn: 19.5, crownHeightIn: 6.8, brimWidthIn: 2.75 },
+  { id: "4_6y", label: "Child 4–6Y (20.5\" head)", headCircIn: 20.5, crownHeightIn: 7.2, brimWidthIn: 3.0 },
+];
+
+export const BABY_HAT_STYLES: Array<{ id: BabyHatStyle; label: string; description: string }> = [
+  { id: "sun_hat", label: "Reversible Sun / Bucket Hat", description: "Flat circular crown, tapered side band, flared brim & optional chin ties" },
+  { id: "beanie_6panel", label: "6-Panel Dome Beanie", description: "Contoured petal crown gores with fold-over stretch cuff band" },
+  { id: "pixie_bonnet", label: "Vintage Pixie Bonnet", description: "Pointed left & right hood panels, folded face trim & tie straps" },
+  { id: "pilot_earflap", label: "Aviator Earflap Cap", description: "Multi-gore dome crown, contoured earflaps & front sun visor" },
+];
+
+export interface QuiltSizePresetSpec {
+  id: QuiltSizePreset;
+  label: string;
+  cols: number;
+  rows: number;
+  blockSizeIn: number;
+  sashingIn: number;
+  innerBorderIn: number;
+  outerBorderIn: number;
+}
+
+export const QUILT_SIZE_PRESETS: QuiltSizePresetSpec[] = [
+  { id: "wall_mini", label: "Mini / Wall Hanging (~24 × 24 in)", cols: 2, rows: 2, blockSizeIn: 8, sashingIn: 1, innerBorderIn: 1, outerBorderIn: 2.5 },
+  { id: "baby_crib", label: "Baby / Crib (~36 × 48 in)", cols: 3, rows: 4, blockSizeIn: 8, sashingIn: 1.5, innerBorderIn: 1.5, outerBorderIn: 3.5 },
+  { id: "toddler", label: "Toddler / Nap (~44 × 56 in)", cols: 3, rows: 4, blockSizeIn: 10, sashingIn: 1.5, innerBorderIn: 1.5, outerBorderIn: 4 },
+  { id: "lap_throw", label: "Lap / Throw (~56 × 68 in)", cols: 4, rows: 5, blockSizeIn: 10, sashingIn: 1.5, innerBorderIn: 1.5, outerBorderIn: 4.5 },
+  { id: "twin", label: "Twin Bed (~68 × 88 in)", cols: 4, rows: 5, blockSizeIn: 12, sashingIn: 2, innerBorderIn: 2, outerBorderIn: 5 },
+  { id: "queen", label: "Queen Bed (~88 × 98 in)", cols: 5, rows: 6, blockSizeIn: 12, sashingIn: 2, innerBorderIn: 2, outerBorderIn: 6 },
+  { id: "king", label: "King Bed (~104 × 104 in)", cols: 6, rows: 6, blockSizeIn: 14, sashingIn: 2, innerBorderIn: 2, outerBorderIn: 6 },
+];
+
+export const QUILT_DESIGNS: Array<{ id: QuiltDesign; label: string; description: string }> = [
+  { id: "nine_patch", label: "Classic Nine-Patch", description: "3×3 alternating checkerboard squares with balanced symmetry" },
+  { id: "pinwheel", label: "Spinning Pinwheel", description: "8 directional half-square triangles radiating from center" },
+  { id: "flying_geese", label: "Flying Geese Flock", description: "Stacked directional geese triangles in alternating columns" },
+  { id: "ohio_star", label: "Ohio Star", description: "Center square framed by quarter-square hourglass star points" },
+  { id: "log_cabin", label: "Traditional Log Cabin", description: "Light & dark spiral strips wrapping a warm hearth center" },
+  { id: "sawtooth_star", label: "Sawtooth Star", description: "8-pointed crisp star built from flying-geese units & corners" },
+  { id: "churn_dash", label: "Churn Dash", description: "Heritage center square, rail bars & corner half-square triangles" },
+  { id: "chevron_hst", label: "Modern Chevron / Zigzag", description: "Bold graphic zigzag bands pieced from half-square triangles" },
+];
+
+export const QUILT_BORDER_STYLES: Array<{ id: QuiltBorderStyle; label: string; description: string }> = [
+  { id: "none", label: "Binding Only (No Border)", description: "Edge-to-edge quilt blocks finished with narrow binding" },
+  { id: "single", label: "Single Solid Frame", description: "Clean continuous outer border framing the quilt center" },
+  { id: "double", label: "Double Framed (Stop + Outer)", description: "Narrow accent stop border inside a wide outer frame" },
+  { id: "cornerstone_frame", label: "Cornerstone Framed Border", description: "Double border accented with contrasting corner blocks" },
+  { id: "triple_piano", label: "Triple Piano-Key Pieced Border", description: "Inner stop border + alternating vertical/horizontal piano keys" },
+  { id: "checkerboard", label: "Double Checkerboard Border", description: "Inner stop border + two-row pieced checkerboard perimeter" },
+  { id: "sawtooth_border", label: "Sawtooth / Flying-Geese Border", description: "Inner stop border + pointed triangular sawtooth outer border" },
+];
+
+export interface QuiltPaletteSpec {
+  id: QuiltPaletteId;
+  label: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  sashing: string;
+  innerBorder: string;
+  outerBorder: string;
+}
+
+export const QUILT_PALETTES: QuiltPaletteSpec[] = [
+  {
+    id: "heirloom_indigo",
+    label: "Heirloom Indigo & Terracotta",
+    primary: "#2c4a70",
+    secondary: "#6c8ead",
+    accent: "#c86d51",
+    background: "#f6f1e7",
+    sashing: "#ebe3d5",
+    innerBorder: "#c86d51",
+    outerBorder: "#233c5b",
+  },
+  {
+    id: "meadow_sage",
+    label: "Meadow Sage & Ochre",
+    primary: "#58725a",
+    secondary: "#9db49d",
+    accent: "#d49b4b",
+    background: "#f7f4ec",
+    sashing: "#e9e3d5",
+    innerBorder: "#d49b4b",
+    outerBorder: "#3f5742",
+  },
+  {
+    id: "nursery_pastel",
+    label: "Nursery Blossom & Sky",
+    primary: "#d8959b",
+    secondary: "#8eb8cc",
+    accent: "#e5c67b",
+    background: "#fbf8f3",
+    sashing: "#f0e9df",
+    innerBorder: "#e5c67b",
+    outerBorder: "#7a9fb3",
+  },
+  {
+    id: "modern_bauhaus",
+    label: "Modern Studio Primary",
+    primary: "#234987",
+    secondary: "#d64e3b",
+    accent: "#e2b23b",
+    background: "#f8f9fa",
+    sashing: "#e2e6ec",
+    innerBorder: "#2b303a",
+    outerBorder: "#234987",
+  },
+  {
+    id: "autumn_spice",
+    label: "Autumn Spice & Deep Teal",
+    primary: "#a84a32",
+    secondary: "#2f666c",
+    accent: "#d99d43",
+    background: "#f5efe6",
+    sashing: "#e6dbc9",
+    innerBorder: "#d99d43",
+    outerBorder: "#244e53",
+  },
+  {
+    id: "monochrome_linen",
+    label: "Nordic Slate & Warm Linen",
+    primary: "#434c59",
+    secondary: "#8c96a4",
+    accent: "#b89f82",
+    background: "#f5f3ef",
+    sashing: "#e5e1d8",
+    innerBorder: "#b89f82",
+    outerBorder: "#2f3742",
+  },
+];
+
+// ============================================================================
+// CROCHET AMIGURUMI CHARACTER CATALOG (FUTURAMA MAIN CAST) & YARN WEIGHTS
+// ============================================================================
+
+export interface CrochetYarnWeightSpec {
+  id: CrochetYarnWeight;
+  label: string;
+  shortLabel: string;
+  hookMm: number;
+  hookUs: string;
+  stitchesPerIn: number;
+  rowsPerIn: number;
+  yardsPerSqIn: number;
+  gramsPerYard: number;
+}
+
+export const CROCHET_YARN_WEIGHTS: CrochetYarnWeightSpec[] = [
+  {
+    id: "sport",
+    label: "Sport / Fine (#2) · 2.5 mm Hook",
+    shortLabel: "Sport #2",
+    hookMm: 2.5,
+    hookUs: "B/1–C/2",
+    stitchesPerIn: 6.5,
+    rowsPerIn: 7.0,
+    yardsPerSqIn: 1.55,
+    gramsPerYard: 0.34,
+  },
+  {
+    id: "dk",
+    label: "DK / Light Worsted (#3) · 3.0 mm Hook",
+    shortLabel: "DK #3",
+    hookMm: 3.0,
+    hookUs: "D/3",
+    stitchesPerIn: 5.5,
+    rowsPerIn: 6.0,
+    yardsPerSqIn: 1.35,
+    gramsPerYard: 0.43,
+  },
+  {
+    id: "worsted",
+    label: "Worsted / Medium (#4) · 3.5 mm Hook",
+    shortLabel: "Worsted #4",
+    hookMm: 3.5,
+    hookUs: "E/4",
+    stitchesPerIn: 4.6,
+    rowsPerIn: 5.0,
+    yardsPerSqIn: 1.15,
+    gramsPerYard: 0.56,
+  },
+  {
+    id: "bulky",
+    label: "Bulky / Chunky (#5) · 5.0 mm Hook",
+    shortLabel: "Bulky #5",
+    hookMm: 5.0,
+    hookUs: "H/8",
+    stitchesPerIn: 3.4,
+    rowsPerIn: 3.8,
+    yardsPerSqIn: 0.92,
+    gramsPerYard: 0.85,
+  },
+  {
+    id: "super_bulky",
+    label: "Super Bulky Plush (#6) · 6.5 mm Hook",
+    shortLabel: "Plush #6",
+    hookMm: 6.5,
+    hookUs: "K/10.5",
+    stitchesPerIn: 2.5,
+    rowsPerIn: 2.8,
+    yardsPerSqIn: 0.78,
+    gramsPerYard: 1.35,
+  },
+];
+
+export interface CrochetCharacterSpec {
+  id: CrochetCharacterId;
+  name: string;
+  shortName: string;
+  series: string;
+  role: string;
+  skillLevel: "Beginner" | "Intermediate" | "Advanced";
+  defaultHeightIn: number;
+  swatches: string[];
+  description: string;
+}
+
+export const CROCHET_CHARACTERS: CrochetCharacterSpec[] = [
+  {
+    id: "bender",
+    name: "Bender Bending Rodríguez",
+    shortName: "Bender",
+    series: "Futurama",
+    role: "Planet Express Bending Unit",
+    skillLevel: "Intermediate",
+    defaultHeightIn: 9.5,
+    swatches: ["#8d9fb0", "#f4eed2", "#627382", "#1e293b"],
+    description: "Cylindrical metallic blue-gray body, antenna spire, visor & square-pupil eyes, chest door",
+  },
+  {
+    id: "fry",
+    name: "Philip J. Fry",
+    shortName: "Fry",
+    series: "Futurama",
+    role: "Delivery Boy",
+    skillLevel: "Beginner",
+    defaultHeightIn: 8.5,
+    swatches: ["#d95b26", "#c62828", "#2b5b84", "#f3c7a0"],
+    description: "Signature bright orange spiky hair, red zip jacket over white tee, blue jeans & sneakers",
+  },
+  {
+    id: "leela",
+    name: "Turanga Leela",
+    shortName: "Leela",
+    series: "Futurama",
+    role: "Ship Captain",
+    skillLevel: "Intermediate",
+    defaultHeightIn: 8.8,
+    swatches: ["#7e4ca5", "#f8fafc", "#334155", "#65a30d"],
+    description: "Swinging purple ponytail & bangs, crocheted oversized cyclops eye, white tank, boots & wristlojackimator",
+  },
+  {
+    id: "zoidberg",
+    name: "Dr. John A. Zoidberg",
+    shortName: "Dr. Zoidberg",
+    series: "Futurama",
+    role: "Staff Doctor",
+    skillLevel: "Advanced",
+    defaultHeightIn: 9.0,
+    swatches: ["#d9534f", "#f8fafc", "#2d7d8a", "#b83b37"],
+    description: "Coral-red Decapodian head with 4 curled face tentacles, white lab coat, teal tunic & twin pincer claws",
+  },
+  {
+    id: "farnsworth",
+    name: "Prof. Hubert J. Farnsworth",
+    shortName: "Prof. Farnsworth",
+    series: "Futurama",
+    role: "Mad Scientist & CEO",
+    skillLevel: "Intermediate",
+    defaultHeightIn: 8.8,
+    swatches: ["#f8fafc", "#9ec5e6", "#f2c6a0", "#cbd5e1"],
+    description: "White hair tufts, thick round spectacles, long white lab coat over pale blue turtleneck & slippers",
+  },
+  {
+    id: "amy",
+    name: "Amy Wong",
+    shortName: "Amy Wong",
+    series: "Futurama",
+    role: "Engineering Intern",
+    skillLevel: "Beginner",
+    defaultHeightIn: 8.2,
+    swatches: ["#e972a6", "#1e293b", "#f3c7a0", "#f8fafc"],
+    description: "Jet-black cropped bob hair, signature bubblegum-pink tracksuit top & pants, white sneakers",
+  },
+  {
+    id: "hermes",
+    name: "Hermes Conrad",
+    shortName: "Hermes",
+    series: "Futurama",
+    role: "Grade 36 Bureaucrat",
+    skillLevel: "Intermediate",
+    defaultHeightIn: 8.2,
+    swatches: ["#8c9c5e", "#4e342e", "#8d5524", "#5d4037"],
+    description: "Cascading brown crochet dreadlocks, round glasses, olive bureaucrat shirt & brown slacks",
+  },
+  {
+    id: "nibbler",
+    name: "Lord Nibbler",
+    shortName: "Nibbler",
+    series: "Futurama",
+    role: "Nibblonian Ambassador",
+    skillLevel: "Beginner",
+    defaultHeightIn: 6.5,
+    swatches: ["#1f242b", "#c62828", "#f8fafc", "#eab308"],
+    description: "Plush black Nibblonian body, 3 eyes including stalked third eye, pointed ears, white diaper & royal red cape",
+  },
+  {
+    id: "zapp",
+    name: "Captain Zapp Brannigan",
+    shortName: "Zapp Brannigan",
+    series: "Futurama",
+    role: "25-Star General (DOOP)",
+    skillLevel: "Intermediate",
+    defaultHeightIn: 9.0,
+    swatches: ["#e8c15a", "#c82333", "#f8fafc", "#eab308"],
+    description: "Swooping golden pompadour hair, short red-velour DOOP tunic with gold belt, white gloves & tall go-go boots",
+  },
 ];
 
 export const DEFAULT_FITTING_PARAMS: FittingParams = {
@@ -165,6 +575,27 @@ export const DEFAULT_FITTING_PARAMS: FittingParams = {
   tabletopGrid: true,
   facadeStyle: "timber",
   stepCount: 5,
+  babyShoeSize: "s3",
+  babyShoeStyle: "moccasin",
+  babyHatSize: "6_12m",
+  babyHatStyle: "sun_hat",
+  includeChinTies: true,
+  quiltSizePreset: "baby_crib",
+  quiltDesign: "ohio_star",
+  quiltCols: 3,
+  quiltRows: 4,
+  quiltBlockSize: 8,
+  quiltSashingWidth: 1.5,
+  quiltBorderStyle: "double",
+  quiltBorderCorner: "mitered",
+  quiltInnerBorderWidth: 1.5,
+  quiltOuterBorderWidth: 3.5,
+  quiltPalette: "heirloom_indigo",
+  quiltAlternateBlocks: true,
+  crochetCharacter: "bender",
+  crochetYarnWeight: "worsted",
+  crochetTerminology: "US",
+  crochetIncludeAccessories: true,
   papercraftTitle: "Origami Diamond Lantern",
   papercraftSides: 8,
   papercraftColor: "#d97706",
@@ -181,7 +612,12 @@ export interface FittingCatalogItem {
   type: FittingType;
   label: string;
   shortLabel: string;
-  category: "HVAC Sheet Metal" | "Tabletop Gaming Terrain" | "Papercraft & Polyhedra";
+  category:
+    | "HVAC Sheet Metal"
+    | "Sewing & Quilting"
+    | "Crochet Characters"
+    | "Tabletop Gaming Terrain"
+    | "Papercraft & Polyhedra";
   method: string;
   defaults: Partial<FittingParams>;
 }
@@ -502,6 +938,87 @@ export const FITTING_CATALOG: FittingCatalogItem[] = [
     },
   },
   {
+    type: "sewing_baby_shoe",
+    label: "Baby & Toddler Shoes (NB–10T)",
+    shortLabel: "Baby Shoe",
+    category: "Sewing & Quilting",
+    method: "Apparel Drafting",
+    defaults: {
+      babyShoeSize: "s3",
+      babyShoeStyle: "moccasin",
+      inletDepth: 4.5,
+      inletWidth: 2.15,
+      height: 2.0,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0.375,
+      gaugeId: "soft_leather",
+      materialPreset: "leather",
+    },
+  },
+  {
+    type: "sewing_baby_hat",
+    label: "Baby & Toddler Hats (Preemie–6Y)",
+    shortLabel: "Baby Hat",
+    category: "Sewing & Quilting",
+    method: "Apparel Drafting",
+    defaults: {
+      babyHatSize: "6_12m",
+      babyHatStyle: "sun_hat",
+      inletDiameter: 17.5, // head circumference
+      height: 6.0,
+      eaveOverhang: 2.25, // brim width
+      papercraftSides: 6,
+      includeChinTies: true,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0.375,
+      gaugeId: "quilting_cotton",
+      materialPreset: "cotton",
+    },
+  },
+  {
+    type: "sewing_quilt",
+    label: "Quilt Designer & Border Studio",
+    shortLabel: "Quilt Pattern",
+    category: "Sewing & Quilting",
+    method: "Quilt Piecing",
+    defaults: {
+      quiltSizePreset: "baby_crib",
+      quiltDesign: "ohio_star",
+      quiltCols: 3,
+      quiltRows: 4,
+      quiltBlockSize: 8,
+      quiltSashingWidth: 1.5,
+      quiltBorderStyle: "double",
+      quiltBorderCorner: "mitered",
+      quiltInnerBorderWidth: 1.5,
+      quiltOuterBorderWidth: 3.5,
+      quiltPalette: "heirloom_indigo",
+      quiltAlternateBlocks: true,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0.25,
+      gaugeId: "quilting_cotton",
+      materialPreset: "cotton",
+    },
+  },
+  {
+    type: "crochet_character",
+    label: "Futurama Cast Amigurumi (9 Characters)",
+    shortLabel: "Futurama Crochet",
+    category: "Crochet Characters",
+    method: "Amigurumi Rounds",
+    defaults: {
+      crochetCharacter: "bender",
+      crochetYarnWeight: "worsted",
+      crochetTerminology: "US",
+      crochetIncludeAccessories: true,
+      height: 9.5,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0,
+      gaugeId: "quilting_cotton",
+      materialPreset: "yarn",
+    },
+  },
+  {
     type: "papercraft_loft",
     label: "Faceted Papercraft Sculpture",
     shortLabel: "Papercraft Loft",
@@ -611,13 +1128,13 @@ export const PAPERCRAFT_STARTERS: PapercraftStarter[] = [
 ];
 
 export const DICTATION_EXAMPLES = [
+  "Crochet Bender from Futurama 10 inches tall in worsted weight yarn",
+  "Crochet Dr. Zoidberg 9 inches tall in DK yarn with UK crochet terms",
+  "Crochet Lord Nibbler 7 inches tall in super bulky plush yarn",
+  "Toddler size 6 soft-sole leather moccasin shoe with 3/8 inch seam allowance",
+  "Baby crib Ohio Star quilt 3 by 4 blocks with 1.5 inch sashing and mitered piano-key border",
   "Square-to-round transition, 14 by 10 inches to 8 inch round, 12 inches tall with 2 inch X offset",
-  "Pants Y-branch breeching, 12 inch main trunk splitting at 60 degrees into two 8 inch branches",
-  "Pitched roof flashing jack for 8 inch pipe on an 8:12 roof pitch, 10 inches tall",
   "28mm medieval timber cottage, 6 by 4 inches with 9:12 pitched lift-off roof and 1 inch floor grid",
-  "Octagonal castle watchtower 4.5 inches wide, 7 inches tall with stone walls and conical spire",
-  "Sci-fi armored bunker 5.5 by 5.5 inches with sloped walls, roof hatch, and 1 inch grid",
-  "4-piece 90 degree round elbow, 10 inch diameter with 6 inch throat radius",
 ];
 
 /**
@@ -829,6 +1346,15 @@ export const PAPER_SPECS: PaperSpec[] = [
     widthIn: 12,
     heightIn: 24,
     marginIn: 0.35,
+  },
+  {
+    id: "laser_30x20",
+    label: "Laser (30 × 20 in)",
+    shortLabel: "Laser",
+    category: "Sheet Metal & Craft Stock",
+    widthIn: 20,
+    heightIn: 30,
+    marginIn: 0.25,
   },
   {
     id: "poster_22x28",

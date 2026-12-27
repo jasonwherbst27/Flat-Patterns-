@@ -251,46 +251,46 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
 
   return (
     <div className="h-full w-full overflow-y-auto bg-[#f5f7fa]">
-      <div className="max-w-[1220px] mx-auto px-6 py-8 space-y-8">
+      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-8">
         {/* Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4 sm:pb-5">
           <div className="max-w-2xl">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               Papercraft &amp; 3D Mesh Unfolding Studio
             </h1>
-            <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
               Upload any <span className="font-mono text-slate-800">.OBJ</span> /{" "}
               <span className="font-mono text-slate-800">.STL</span> 3D mesh for automatic
               overlap-free spanning-tree unfolding, convert a reference photo into a faceted loft,
               or sculpt ring profiles manually.
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onJumpTo3D}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
-              Inspect in 3D Studio
+              3D Studio
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={onJumpToBlueprint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors whitespace-nowrap"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors whitespace-nowrap"
             >
-              Nest on Sheet / Export
+              Nest / Export
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         {/* Main 2-Column Split */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Left Column: Direct .OBJ / .STL Unfolder + Photo Vision Analyzer */}
-          <div className="lg:col-span-6 space-y-6">
+          <div className="lg:col-span-6 space-y-5 sm:space-y-6">
             {/* Card A: Direct .OBJ / .STL 3D Mesh Upload & Spanning-Tree Unfolder */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
@@ -352,7 +352,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                       key={sample.id}
                       type="button"
                       onClick={() => applyMeshData(createSamplePolyhedronMesh(sample.id))}
-                      className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-800 hover:border-[#1d4ed8] hover:text-[#1d4ed8] transition-colors whitespace-nowrap"
+                      className="h-10 sm:h-auto px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-800 hover:border-[#1d4ed8] hover:text-[#1d4ed8] transition-colors whitespace-nowrap"
                     >
                       {sample.label}
                     </button>
@@ -390,7 +390,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
             </div>
 
             {/* Card B: Photo / 3D Image Vision Analyzer */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4 sm:space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
                   2. Photo or Render to Papercraft Net
@@ -409,7 +409,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                   if (file) handleFileSelected(file);
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 hover:border-[#1d4ed8] bg-slate-50/70 p-6 cursor-pointer transition-colors min-h-[170px]"
+                className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 hover:border-[#1d4ed8] bg-slate-50/70 p-5 sm:p-6 cursor-pointer transition-colors min-h-[148px] sm:min-h-[170px]"
               >
                 <input
                   ref={fileInputRef}
@@ -430,7 +430,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                       className="max-h-44 rounded-lg object-contain border border-slate-200 bg-white"
                     />
                     <span className="text-xs font-medium text-[#1d4ed8]">
-                      Click or drop another image to replace
+                      Tap or drop another image to replace
                     </span>
                   </div>
                 ) : (
@@ -439,7 +439,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                       <ImageUp className="w-4 h-4" />
                     </div>
                     <p className="text-sm font-medium text-slate-800">
-                      Drop a photo or 3D image here, or browse
+                      Tap to take or choose a photo
                     </p>
                     <p className="text-xs text-slate-500">PNG, JPG, or WebP up to 10 MB</p>
                   </div>
@@ -457,7 +457,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                     max={params.unit === "mm" ? 1200 : 48}
                     value={targetHeight}
                     onChange={(e) => setTargetHeight(Number(e.target.value) || 10)}
-                    className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                    className="w-full h-11 sm:h-9 px-3 text-base sm:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -469,7 +469,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                     value={styleNote}
                     onChange={(e) => setStyleNote(e.target.value)}
                     placeholder="e.g. 6 bold geometric facets, or sleek twisted vase"
-                    className="w-full h-9 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1d4ed8]"
+                    className="w-full h-11 sm:h-9 px-3 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1d4ed8]"
                   />
                 </div>
               </div>
@@ -478,7 +478,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                 type="button"
                 disabled={!imagePayload || analyzing}
                 onClick={() => void handleAnalyze()}
-                className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[#1d4ed8] text-white text-sm font-medium hover:bg-[#1e40af] disabled:opacity-45 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-4 rounded-lg bg-[#1d4ed8] text-white text-sm font-medium hover:bg-[#1e40af] disabled:opacity-45 transition-colors"
               >
                 {analyzing ? (
                   <>
@@ -532,8 +532,8 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
           </div>
 
           {/* Right Column: Starter Papercraft Templates + Cross-Section Ring Editor */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="lg:col-span-6 space-y-5 sm:space-y-6">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
                   3. Starter Papercraft Templates
@@ -572,7 +572,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
@@ -586,15 +586,15 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                 <button
                   type="button"
                   onClick={addRing}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 h-9 sm:h-auto px-3 sm:px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Ring
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
+              <div className="overflow-x-auto -mx-1 px-1">
+                <table className="w-full min-w-[420px] text-xs text-left">
                   <thead>
                     <tr className="border-b border-slate-200 text-[11px] text-slate-500 font-medium">
                       <th className="py-2 pr-2">Ring</th>
@@ -619,7 +619,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                             onChange={(e) =>
                               updateRing(idx, { y: parseFloat(e.target.value) || 0 })
                             }
-                            className="w-16 h-7 px-2 font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
+                            className="w-16 h-9 sm:h-7 px-2 text-base sm:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
                           />
                         </td>
                         <td className="py-1.5 px-1.5">
@@ -633,7 +633,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                                 radiusX: Math.max(0.2, parseFloat(e.target.value) || 0.5),
                               })
                             }
-                            className="w-16 h-7 px-2 font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
+                            className="w-16 h-9 sm:h-7 px-2 text-base sm:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
                           />
                         </td>
                         <td className="py-1.5 px-1.5">
@@ -647,7 +647,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                                 radiusZ: Math.max(0.2, parseFloat(e.target.value) || 0.5),
                               })
                             }
-                            className="w-16 h-7 px-2 font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
+                            className="w-16 h-9 sm:h-7 px-2 text-base sm:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
                           />
                         </td>
                         <td className="py-1.5 px-1.5">
@@ -658,7 +658,7 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                             onChange={(e) =>
                               updateRing(idx, { twistDeg: parseFloat(e.target.value) || 0 })
                             }
-                            className="w-16 h-7 px-2 font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
+                            className="w-16 h-9 sm:h-7 px-2 text-base sm:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded text-right"
                           />
                         </td>
                         <td className="py-1.5 pl-1 text-right">
@@ -666,10 +666,10 @@ export const PapercraftStudio: React.FC<PapercraftStudioProps> = ({
                             type="button"
                             disabled={params.papercraftRings.length <= 2}
                             onClick={() => removeRing(idx)}
-                            className="p-1 text-slate-400 hover:text-red-600 disabled:opacity-30 transition-colors"
+                            className="p-2 sm:p-1 text-slate-400 hover:text-red-600 disabled:opacity-30 transition-colors"
                             aria-label={`Remove ring ${idx + 1}`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                         </td>
                       </tr>

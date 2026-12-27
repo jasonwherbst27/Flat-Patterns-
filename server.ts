@@ -41,8 +41,8 @@ async function createServer() {
 
       const ai = getAiClient();
 
-      const systemInstruction = `You are a master sheet-metal layout engineer, architectural modelmaker, and tabletop gaming terrain designer.
-Convert the user's spoken or typed description of an HVAC fitting, tabletop gaming building/terrain, or papercraft object into exact structured parameters.
+      const systemInstruction = `You are a master sheet-metal layout engineer, apparel/sewing pattern drafter, quilt designer, and tabletop gaming terrain modelmaker.
+Convert the user's spoken or typed description of an HVAC fitting, baby/toddler shoe, baby/toddler hat, quilt pattern, tabletop gaming building/terrain, or papercraft object into exact structured parameters.
 Available fittingType values:
 HVAC Sheet Metal:
 - "square_to_round": Square or rectangular inlet transitioning to a round outlet (triangulation).
@@ -56,6 +56,12 @@ HVAC Sheet Metal:
 - "register_boot": 90-degree rectangular-to-round register boot transition (inletWidth, inletDepth, outletDiameter, height, collarLength).
 - "roof_flashing": Conical storm collar & elliptical roof apron plate trimmed to a pitched roof slope (inletDiameter, outletDiameter, height, roofPitch in rise/12).
 - "exhaust_hood": Pyramidal commercial canopy exhaust hood with drip skirt and top collar (inletWidth, inletDepth, outletWidth, outletDepth, height, offsetY).
+Sewing & Quilting Patterns:
+- "sewing_baby_shoe": Baby or toddler shoe pattern. Set babyShoeSize ("nb","s1".."s10"), babyShoeStyle ("moccasin","mary_jane","bootie","oxford"), optional inletDepth (sole length), inletWidth (sole width), height (ankle height), materialPreset ("leather","cotton","linen").
+- "sewing_baby_hat": Baby or toddler hat pattern. Set babyHatSize ("preemie","nb","3_6m","6_12m","12_24m","2_4t","4_6y"), babyHatStyle ("sun_hat","beanie_6panel","pixie_bonnet","pilot_earflap"), includeChinTies, optional inletDiameter (head circumference), height (crown height), eaveOverhang (brim width), papercraftSides (4..8 crown panels), materialPreset ("cotton","linen").
+- "sewing_quilt": Quilt top & border designer. Set quiltSizePreset ("wall_mini","baby_crib","toddler","lap_throw","twin","queen","king"), quiltDesign ("nine_patch","pinwheel","flying_geese","ohio_star","log_cabin","sawtooth_star","churn_dash","chevron_hst"), quiltBorderStyle ("none","single","double","cornerstone_frame","triple_piano","checkerboard","sawtooth_border"), quiltBorderCorner ("butted","mitered"), quiltPalette ("heirloom_indigo","meadow_sage","nursery_pastel","modern_bauhaus","autumn_spice","monochrome_linen"), quiltCols (2..6), quiltRows (2..6), quiltBlockSize, quiltSashingWidth, quiltInnerBorderWidth, quiltOuterBorderWidth, quiltAlternateBlocks, materialPreset ("cotton","linen").
+Crochet Amigurumi Characters (Futurama Main Cast):
+- "crochet_character": Amigurumi crochet character pattern. Set crochetCharacter ("bender","fry","leela","zoidberg","farnsworth","amy","hermes","nibbler","zapp"), crochetYarnWeight ("sport","dk","worsted","bulky","super_bulky"), crochetTerminology ("US" or "UK"), crochetIncludeAccessories (boolean), height (finished doll height), materialPreset ("yarn").
 Tabletop Gaming Buildings & Terrain:
 - "tabletop_cottage": Medieval gable-roof cottage/house (inletWidth, inletDepth, height, roofPitch, eaveOverhang, removableRoof, includeOpenings, tabletopGrid, facadeStyle).
 - "tabletop_tower": Castle watchtower with fold-up crenellated battlements and conical spire (inletDiameter, height, papercraftSides 6..12, roofPitch, removableRoof, includeOpenings, tabletopGrid, facadeStyle).
@@ -67,10 +73,11 @@ Papercraft:
 Rules:
 - Respect the user's unit ("in" for inches, "mm" for millimeters). If not mentioned, default to "${currentUnit || "in"}".
 - Convert feet to inches if unit is "in" (e.g. 2 feet = 24).
+- For sewing & quilting, default to standard apparel/quilting seam allowances (0.375 in for shoes/hats, 0.25 in for quilts).
 - For tabletop gaming buildings in inches, default to 28mm heroic scale (e.g., 1 inch = 5 ft tactical square, wall height ~2.5–3 in).
 - Choose realistic, buildable defaults for any unspecified dimension.
 - If the user asks for a papercraft sculpture/lamp/vase/animal/geometric form, use "papercraft_loft" and populate papercraftRings (4 to 7 rings from bottom y=0 to top y=height).
-- Always provide a concise, helpful engineering summary explaining the layout method selected.`;
+- Always provide a concise, helpful summary explaining the pattern drafted.`;
 
       const interaction = await ai.interactions.create({
         model: "gemini-helium",
@@ -98,6 +105,10 @@ Rules:
                   "register_boot",
                   "roof_flashing",
                   "exhaust_hood",
+                  "sewing_baby_shoe",
+                  "sewing_baby_hat",
+                  "sewing_quilt",
+                  "crochet_character",
                   "tabletop_cottage",
                   "tabletop_tower",
                   "tabletop_bunker",
@@ -108,7 +119,17 @@ Rules:
               unit: { type: "string", enum: ["in", "mm"] },
               materialPreset: {
                 type: "string",
-                enum: ["galvanized", "copper", "stainless", "kraft", "cardstock"],
+                enum: [
+                  "galvanized",
+                  "copper",
+                  "stainless",
+                  "kraft",
+                  "cardstock",
+                  "cotton",
+                  "linen",
+                  "leather",
+                  "yarn",
+                ],
               },
               inletWidth: { type: "number" },
               inletDepth: { type: "number" },
@@ -135,6 +156,97 @@ Rules:
                 enum: ["none", "stone", "timber", "brick", "scifi"],
               },
               stepCount: { type: "integer" },
+              babyShoeSize: {
+                type: "string",
+                enum: ["nb", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10"],
+              },
+              babyShoeStyle: {
+                type: "string",
+                enum: ["moccasin", "mary_jane", "bootie", "oxford"],
+              },
+              babyHatSize: {
+                type: "string",
+                enum: ["preemie", "nb", "3_6m", "6_12m", "12_24m", "2_4t", "4_6y"],
+              },
+              babyHatStyle: {
+                type: "string",
+                enum: ["sun_hat", "beanie_6panel", "pixie_bonnet", "pilot_earflap"],
+              },
+              includeChinTies: { type: "boolean" },
+              quiltSizePreset: {
+                type: "string",
+                enum: ["wall_mini", "baby_crib", "toddler", "lap_throw", "twin", "queen", "king"],
+              },
+              quiltDesign: {
+                type: "string",
+                enum: [
+                  "nine_patch",
+                  "pinwheel",
+                  "flying_geese",
+                  "ohio_star",
+                  "log_cabin",
+                  "sawtooth_star",
+                  "churn_dash",
+                  "chevron_hst",
+                ],
+              },
+              quiltCols: { type: "integer" },
+              quiltRows: { type: "integer" },
+              quiltBlockSize: { type: "number" },
+              quiltSashingWidth: { type: "number" },
+              quiltBorderStyle: {
+                type: "string",
+                enum: [
+                  "none",
+                  "single",
+                  "double",
+                  "cornerstone_frame",
+                  "triple_piano",
+                  "checkerboard",
+                  "sawtooth_border",
+                ],
+              },
+              quiltBorderCorner: {
+                type: "string",
+                enum: ["butted", "mitered"],
+              },
+              quiltInnerBorderWidth: { type: "number" },
+              quiltOuterBorderWidth: { type: "number" },
+              quiltPalette: {
+                type: "string",
+                enum: [
+                  "heirloom_indigo",
+                  "meadow_sage",
+                  "nursery_pastel",
+                  "modern_bauhaus",
+                  "autumn_spice",
+                  "monochrome_linen",
+                ],
+              },
+              quiltAlternateBlocks: { type: "boolean" },
+              crochetCharacter: {
+                type: "string",
+                enum: [
+                  "fry",
+                  "leela",
+                  "bender",
+                  "farnsworth",
+                  "zoidberg",
+                  "amy",
+                  "hermes",
+                  "nibbler",
+                  "zapp",
+                ],
+              },
+              crochetYarnWeight: {
+                type: "string",
+                enum: ["sport", "dk", "worsted", "bulky", "super_bulky"],
+              },
+              crochetTerminology: {
+                type: "string",
+                enum: ["US", "UK"],
+              },
+              crochetIncludeAccessories: { type: "boolean" },
               seamAllowance: { type: "number" },
               segments: { type: "integer" },
               papercraftTitle: { type: "string" },

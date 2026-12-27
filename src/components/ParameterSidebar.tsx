@@ -9,21 +9,44 @@ import {
   Plus,
   Send,
   Trash2,
+  X,
 } from "lucide-react";
 import {
+  BabyHatSize,
+  BabyHatStyle,
+  BabyShoeSize,
+  BabyShoeStyle,
+  CrochetCharacterId,
+  CrochetTerminology,
+  CrochetYarnWeight,
   CrossSectionShape,
   FacadeStyle,
   FittingParams,
   FittingType,
+  QuiltBorderCorner,
+  QuiltBorderStyle,
+  QuiltDesign,
+  QuiltPaletteId,
+  QuiltSizePreset,
   SavedPreset,
   SeamLockType,
   SheetGaugeId,
   UnitSystem,
 } from "../types/fitting";
 import {
+  BABY_HAT_SIZES,
+  BABY_HAT_STYLES,
+  BABY_SHOE_SIZES,
+  BABY_SHOE_STYLES,
+  CROCHET_CHARACTERS,
+  CROCHET_YARN_WEIGHTS,
   DICTATION_EXAMPLES,
   FACADE_STYLES,
   FITTING_CATALOG,
+  QUILT_BORDER_STYLES,
+  QUILT_DESIGNS,
+  QUILT_PALETTES,
+  QUILT_SIZE_PRESETS,
   SEAM_LOCK_SPECS,
   SHEET_GAUGES,
 } from "../engine/presets";
@@ -33,6 +56,8 @@ interface ParameterSidebarProps {
   onChange: (next: FittingParams) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
   savedPresets: SavedPreset[];
   onSavePreset: (name: string) => void;
   onDeletePreset: (id: string) => void;
@@ -101,7 +126,7 @@ function DimensionField({
                 onChange(Math.max(min, Math.min(max, parsed)));
               }
             }}
-            className="w-20 h-7 px-2 text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+            className="w-20 h-9 lg:h-7 px-2 text-base lg:text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
           />
           <span className="text-[11px] font-mono text-slate-400 w-6">{unit}</span>
         </div>
@@ -124,6 +149,8 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
   onChange,
   collapsed,
   onToggleCollapse,
+  mobileOpen = false,
+  onMobileClose,
   savedPresets,
   onSavePreset,
   onDeletePreset,
@@ -177,6 +204,10 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
         "collarLength",
         "seamAllowance",
         "eaveOverhang",
+        "quiltBlockSize",
+        "quiltSashingWidth",
+        "quiltInnerBorderWidth",
+        "quiltOuterBorderWidth",
       ];
       for (const k of dimKeys) {
         if (typeof d[k] === "number") {
@@ -218,6 +249,10 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
       collarLength: round(params.collarLength),
       seamAllowance: round(params.seamAllowance),
       eaveOverhang: round(params.eaveOverhang),
+      quiltBlockSize: round(params.quiltBlockSize),
+      quiltSashingWidth: round(params.quiltSashingWidth),
+      quiltInnerBorderWidth: round(params.quiltInnerBorderWidth),
+      quiltOuterBorderWidth: round(params.quiltOuterBorderWidth),
       bendRadius: Math.max(
         nextUnit === "mm" ? 0.2 : 0.01,
         Math.round(params.bendRadius * f * 1000) / 1000
@@ -395,10 +430,108 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
         patch.papercraftRings = data.papercraftRings;
       }
 
-      // Apply sensible default seam lock for tabletop models if user switched from HVAC
+      // Sewing & Quilting dictated parameters
+      const targetScale = patch.unit === "mm" ? 25.4 : 1;
+      const roundU = (v: number) =>
+        patch.unit === "mm" ? Math.round(v * targetScale) : Math.round(v * 100) / 100;
+
+      if (data.babyShoeSize) {
+        patch.babyShoeSize = data.babyShoeSize as BabyShoeSize;
+        const spec = BABY_SHOE_SIZES.find((s) => s.id === data.babyShoeSize);
+        if (spec) {
+          if (patch.inletDepth === undefined) patch.inletDepth = roundU(spec.soleLengthIn);
+          if (patch.inletWidth === undefined) patch.inletWidth = roundU(spec.soleWidthIn);
+          if (patch.height === undefined) patch.height = roundU(spec.ankleHeightIn);
+        }
+      }
+      if (data.babyShoeStyle) patch.babyShoeStyle = data.babyShoeStyle as BabyShoeStyle;
+
+      if (data.babyHatSize) {
+        patch.babyHatSize = data.babyHatSize as BabyHatSize;
+        const spec = BABY_HAT_SIZES.find((s) => s.id === data.babyHatSize);
+        if (spec) {
+          if (patch.inletDiameter === undefined) patch.inletDiameter = roundU(spec.headCircIn);
+          if (patch.height === undefined) patch.height = roundU(spec.crownHeightIn);
+          if (patch.eaveOverhang === undefined) patch.eaveOverhang = roundU(spec.brimWidthIn);
+        }
+      }
+      if (data.babyHatStyle) patch.babyHatStyle = data.babyHatStyle as BabyHatStyle;
+      if (typeof data.includeChinTies === "boolean") patch.includeChinTies = data.includeChinTies;
+
+      if (data.quiltSizePreset) {
+        patch.quiltSizePreset = data.quiltSizePreset as QuiltSizePreset;
+        const qSpec = QUILT_SIZE_PRESETS.find((s) => s.id === data.quiltSizePreset);
+        if (qSpec) {
+          if (typeof data.quiltCols !== "number") patch.quiltCols = qSpec.cols;
+          if (typeof data.quiltRows !== "number") patch.quiltRows = qSpec.rows;
+          if (typeof data.quiltBlockSize !== "number") patch.quiltBlockSize = roundU(qSpec.blockSizeIn);
+          if (typeof data.quiltSashingWidth !== "number") patch.quiltSashingWidth = roundU(qSpec.sashingIn);
+          if (typeof data.quiltInnerBorderWidth !== "number")
+            patch.quiltInnerBorderWidth = roundU(qSpec.innerBorderIn);
+          if (typeof data.quiltOuterBorderWidth !== "number")
+            patch.quiltOuterBorderWidth = roundU(qSpec.outerBorderIn);
+        }
+      }
+      if (data.quiltDesign) patch.quiltDesign = data.quiltDesign as QuiltDesign;
+      if (typeof data.quiltCols === "number" && data.quiltCols >= 2)
+        patch.quiltCols = Math.min(6, Math.round(data.quiltCols));
+      if (typeof data.quiltRows === "number" && data.quiltRows >= 2)
+        patch.quiltRows = Math.min(6, Math.round(data.quiltRows));
+      if (typeof data.quiltBlockSize === "number" && data.quiltBlockSize > 0)
+        patch.quiltBlockSize = data.quiltBlockSize;
+      if (typeof data.quiltSashingWidth === "number" && data.quiltSashingWidth >= 0)
+        patch.quiltSashingWidth = data.quiltSashingWidth;
+      if (data.quiltBorderStyle) patch.quiltBorderStyle = data.quiltBorderStyle as QuiltBorderStyle;
+      if (data.quiltBorderCorner) patch.quiltBorderCorner = data.quiltBorderCorner as QuiltBorderCorner;
+      if (typeof data.quiltInnerBorderWidth === "number" && data.quiltInnerBorderWidth >= 0)
+        patch.quiltInnerBorderWidth = data.quiltInnerBorderWidth;
+      if (typeof data.quiltOuterBorderWidth === "number" && data.quiltOuterBorderWidth >= 0)
+        patch.quiltOuterBorderWidth = data.quiltOuterBorderWidth;
+      if (data.quiltPalette) patch.quiltPalette = data.quiltPalette as QuiltPaletteId;
+      if (typeof data.quiltAlternateBlocks === "boolean")
+        patch.quiltAlternateBlocks = data.quiltAlternateBlocks;
+
+      // Crochet Amigurumi Character dictated parameters
+      if (data.crochetCharacter) {
+        patch.crochetCharacter = data.crochetCharacter as CrochetCharacterId;
+        const cSpec = CROCHET_CHARACTERS.find((c) => c.id === data.crochetCharacter);
+        if (cSpec && patch.height === undefined) {
+          patch.height = roundU(cSpec.defaultHeightIn);
+        }
+      }
+      if (data.crochetYarnWeight) {
+        patch.crochetYarnWeight = data.crochetYarnWeight as CrochetYarnWeight;
+      }
+      if (data.crochetTerminology === "US" || data.crochetTerminology === "UK") {
+        patch.crochetTerminology = data.crochetTerminology;
+      }
+      if (typeof data.crochetIncludeAccessories === "boolean") {
+        patch.crochetIncludeAccessories = data.crochetIncludeAccessories;
+      }
+
+      // Apply sensible defaults when switching to tabletop, sewing, or crochet categories
       if (nextType.startsWith("tabletop_")) {
         patch.seamLockType = "glue_tab";
         if (!patch.materialPreset) patch.materialPreset = "kraft";
+      } else if (nextType === "crochet_character") {
+        patch.seamLockType = "sewing_seam";
+        patch.seamAllowance = 0;
+        if (!patch.materialPreset) patch.materialPreset = "yarn";
+      } else if (nextType.startsWith("sewing_")) {
+        patch.seamLockType = "sewing_seam";
+        if (nextType === "sewing_baby_shoe") {
+          if (!patch.materialPreset) patch.materialPreset = "leather";
+          patch.gaugeId = "soft_leather";
+          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.375);
+        } else if (nextType === "sewing_baby_hat") {
+          if (!patch.materialPreset) patch.materialPreset = "cotton";
+          patch.gaugeId = "quilting_cotton";
+          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.375);
+        } else if (nextType === "sewing_quilt") {
+          if (!patch.materialPreset) patch.materialPreset = "cotton";
+          patch.gaugeId = "quilting_cotton";
+          if (patch.seamAllowance === undefined) patch.seamAllowance = roundU(0.25);
+        }
       }
 
       onChange({ ...params, ...patch });
@@ -409,22 +542,6 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
       setParsing(false);
     }
   };
-
-  if (collapsed) {
-    return (
-      <div className="no-print h-full w-11 shrink-0 bg-white border-r border-slate-200 flex flex-col items-center py-3">
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-          title="Expand dimension inspector"
-          aria-label="Expand dimension inspector"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-    );
-  }
 
   const u = params.unit;
   const minDim = u === "mm" ? 50 : 2;
@@ -439,11 +556,19 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
     params.fittingType === "rect_taper" ||
     params.fittingType === "round_reducer";
 
-  return (
-    <aside className="no-print w-[336px] shrink-0 h-full bg-white border-r border-slate-200 flex flex-col overflow-hidden">
+  const sidebarContent = (
+    <aside
+      onClick={(e) => e.stopPropagation()}
+      className="no-print w-full lg:w-[336px] shrink-0 max-h-[84dvh] lg:max-h-none lg:h-full bg-white rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-r border-slate-200 flex flex-col overflow-hidden shadow-2xl lg:shadow-none"
+    >
+      {/* Mobile Bottom Sheet Drag Handle */}
+      <div className="lg:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+        <div className="w-10 h-1.5 rounded-full bg-slate-300" />
+      </div>
+
       {/* Sidebar Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-        <span className="text-xs font-semibold text-slate-900">Fitting Parameters</span>
+      <div className="flex items-center justify-between px-4 py-2.5 lg:py-3 border-b border-slate-200 shrink-0">
+        <span className="text-sm lg:text-xs font-semibold text-slate-900">Fitting Parameters</span>
         <div className="flex items-center gap-2">
           {/* Unit Switcher */}
           <div className="flex items-center p-0.5 bg-slate-100 rounded-md">
@@ -452,7 +577,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                 key={unitOpt}
                 type="button"
                 onClick={() => handleUnitChange(unitOpt)}
-                className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded transition-colors ${
+                className={`min-h-[32px] lg:min-h-0 px-2.5 lg:px-2 py-0.5 text-xs lg:text-[11px] font-mono font-medium rounded transition-colors ${
                   params.unit === unitOpt
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
@@ -465,17 +590,25 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           <button
             type="button"
             onClick={onToggleCollapse}
-            className="p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+            className="hidden lg:inline-flex p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors"
             title="Collapse sidebar"
             aria-label="Collapse sidebar"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
+          <button
+            type="button"
+            onClick={onMobileClose}
+            className="lg:hidden inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+            aria-label="Close parameters drawer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
+      <div className="flex-1 overflow-y-auto px-4 py-4 pb-8 lg:pb-4 space-y-6 pb-safe">
         {/* 1. Voice & Natural-Language Fitting Dictation */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
@@ -483,13 +616,13 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             <button
               type="button"
               onClick={() => setShowExamples((s) => !s)}
-              className="text-[11px] font-medium text-[#1d4ed8] hover:underline"
+              className="text-xs lg:text-[11px] font-medium text-[#1d4ed8] hover:underline py-1"
             >
               {showExamples ? "Hide examples" : "Try an example"}
             </button>
           </div>
 
-          <div className="flex items-start gap-1.5">
+          <div className="flex items-start gap-2 lg:gap-1.5">
             <textarea
               rows={2}
               value={dictationText}
@@ -500,14 +633,14 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   void submitDictation();
                 }
               }}
-              placeholder='e.g. "Square-to-round 14×10 to 8 in round, 12 in tall"'
-              className="flex-1 px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 resize-none focus:outline-none focus:border-[#1d4ed8]"
+              placeholder='e.g. "crochet Bender 10 in", "size 5 toddler moccasin", or "queen star quilt"'
+              className="flex-1 px-3 py-2 text-base lg:text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 resize-none focus:outline-none focus:border-[#1d4ed8]"
             />
             <div className="flex flex-col gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={toggleVoiceDictation}
-                className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors ${
+                className={`w-11 h-11 lg:w-8 lg:h-8 inline-flex items-center justify-center rounded-lg border transition-colors ${
                   listening
                     ? "bg-red-600 border-red-600 text-white"
                     : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -515,20 +648,20 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                 title={listening ? "Stop voice dictation" : "Start voice dictation"}
                 aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
               >
-                {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {listening ? <MicOff className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <Mic className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
               </button>
               <button
                 type="button"
                 disabled={parsing || !dictationText.trim()}
                 onClick={() => void submitDictation()}
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] disabled:opacity-45 transition-colors"
+                className="w-11 h-11 lg:w-8 lg:h-8 inline-flex items-center justify-center rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] disabled:opacity-45 transition-colors"
                 title="Apply dictated dimensions"
                 aria-label="Apply dictated dimensions"
               >
                 {parsing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
                 ) : (
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                 )}
               </button>
             </div>
@@ -585,6 +718,20 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           >
             <optgroup label="HVAC Sheet Metal Fittings">
               {FITTING_CATALOG.filter((c) => c.category === "HVAC Sheet Metal").map((item) => (
+                <option key={item.type} value={item.type}>
+                  {item.label} ({item.method})
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Sewing &amp; Quilting Patterns">
+              {FITTING_CATALOG.filter((c) => c.category === "Sewing & Quilting").map((item) => (
+                <option key={item.type} value={item.type}>
+                  {item.label} ({item.method})
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Crochet Characters (Amigurumi)">
+              {FITTING_CATALOG.filter((c) => c.category === "Crochet Characters").map((item) => (
                 <option key={item.type} value={item.type}>
                   {item.label} ({item.method})
                 </option>
@@ -1464,6 +1611,627 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             </div>
           )}
 
+          {/* Sewing: Baby & Toddler Shoes */}
+          {params.fittingType === "sewing_baby_shoe" && (
+            <div className="space-y-3.5">
+              <div className="space-y-1">
+                <label htmlFor="baby-shoe-size" className="block text-xs font-medium text-slate-600">
+                  US Baby / Toddler Size
+                </label>
+                <select
+                  id="baby-shoe-size"
+                  value={params.babyShoeSize}
+                  onChange={(e) => {
+                    const sizeId = e.target.value as BabyShoeSize;
+                    const spec = BABY_SHOE_SIZES.find((s) => s.id === sizeId);
+                    const f = u === "mm" ? 25.4 : 1;
+                    const r = (n: number) =>
+                      u === "mm" ? Math.round(n * f) : Math.round(n * 100) / 100;
+                    if (spec) {
+                      update({
+                        babyShoeSize: sizeId,
+                        inletDepth: r(spec.soleLengthIn),
+                        inletWidth: r(spec.soleWidthIn),
+                        height: r(spec.ankleHeightIn),
+                      });
+                    } else {
+                      update({ babyShoeSize: sizeId });
+                    }
+                  }}
+                  className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {BABY_SHOE_SIZES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="baby-shoe-style" className="block text-xs font-medium text-slate-600">
+                  Shoe Style
+                </label>
+                <select
+                  id="baby-shoe-style"
+                  value={params.babyShoeStyle}
+                  onChange={(e) => update({ babyShoeStyle: e.target.value as BabyShoeStyle })}
+                  className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {BABY_SHOE_STYLES.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  {BABY_SHOE_STYLES.find((st) => st.id === params.babyShoeStyle)?.description}
+                </p>
+              </div>
+
+              <DimensionField
+                label="Sole Length (Heel-to-Toe)"
+                value={params.inletDepth}
+                unit={u}
+                min={u === "mm" ? 75 : 3.0}
+                max={u === "mm" ? 210 : 8.25}
+                step={u === "mm" ? 2 : 0.1}
+                onChange={(v) => update({ inletDepth: v })}
+              />
+              <DimensionField
+                label="Forefoot Sole Width"
+                value={params.inletWidth}
+                unit={u}
+                min={u === "mm" ? 38 : 1.5}
+                max={u === "mm" ? 95 : 3.75}
+                step={u === "mm" ? 1 : 0.05}
+                onChange={(v) => update({ inletWidth: v })}
+              />
+              <DimensionField
+                label="Ankle Collar Height"
+                value={params.height}
+                unit={u}
+                min={u === "mm" ? 32 : 1.25}
+                max={u === "mm" ? 110 : 4.25}
+                step={u === "mm" ? 2 : 0.1}
+                onChange={(v) => update({ height: v })}
+              />
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Drafted at 100% scale with center-toe/heel notches and grainline arrows. Print on US
+                Letter or Laser 30×20&quot; and cut mirrored pairs.
+              </p>
+            </div>
+          )}
+
+          {/* Sewing: Baby & Toddler Hats */}
+          {params.fittingType === "sewing_baby_hat" && (
+            <div className="space-y-3.5">
+              <div className="space-y-1">
+                <label htmlFor="baby-hat-size" className="block text-xs font-medium text-slate-600">
+                  Age / Head Circumference Size
+                </label>
+                <select
+                  id="baby-hat-size"
+                  value={params.babyHatSize}
+                  onChange={(e) => {
+                    const sizeId = e.target.value as BabyHatSize;
+                    const spec = BABY_HAT_SIZES.find((s) => s.id === sizeId);
+                    const f = u === "mm" ? 25.4 : 1;
+                    const r = (n: number) =>
+                      u === "mm" ? Math.round(n * f) : Math.round(n * 100) / 100;
+                    if (spec) {
+                      update({
+                        babyHatSize: sizeId,
+                        inletDiameter: r(spec.headCircIn),
+                        height: r(spec.crownHeightIn),
+                        eaveOverhang: r(spec.brimWidthIn),
+                      });
+                    } else {
+                      update({ babyHatSize: sizeId });
+                    }
+                  }}
+                  className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {BABY_HAT_SIZES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="baby-hat-style" className="block text-xs font-medium text-slate-600">
+                  Hat Style
+                </label>
+                <select
+                  id="baby-hat-style"
+                  value={params.babyHatStyle}
+                  onChange={(e) => update({ babyHatStyle: e.target.value as BabyHatStyle })}
+                  className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {BABY_HAT_STYLES.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  {BABY_HAT_STYLES.find((st) => st.id === params.babyHatStyle)?.description}
+                </p>
+              </div>
+
+              <DimensionField
+                label="Head Circumference"
+                value={params.inletDiameter}
+                unit={u}
+                min={u === "mm" ? 300 : 12}
+                max={u === "mm" ? 580 : 23}
+                step={u === "mm" ? 5 : 0.25}
+                onChange={(v) => update({ inletDiameter: v })}
+              />
+              <DimensionField
+                label="Crown Height / Depth"
+                value={params.height}
+                unit={u}
+                min={u === "mm" ? 95 : 3.75}
+                max={u === "mm" ? 230 : 9.0}
+                step={u === "mm" ? 5 : 0.2}
+                onChange={(v) => update({ height: v })}
+              />
+
+              {params.babyHatStyle !== "beanie_6panel" && (
+                <DimensionField
+                  label={
+                    params.babyHatStyle === "pixie_bonnet"
+                      ? "Face Trim Band Width"
+                      : params.babyHatStyle === "pilot_earflap"
+                        ? "Front Visor Depth"
+                        : "Sun Brim Width"
+                  }
+                  value={params.eaveOverhang}
+                  unit={u}
+                  min={u === "mm" ? 25 : 1.0}
+                  max={u === "mm" ? 115 : 4.5}
+                  step={u === "mm" ? 3 : 0.125}
+                  onChange={(v) => update({ eaveOverhang: v })}
+                />
+              )}
+
+              {(params.babyHatStyle === "beanie_6panel" ||
+                params.babyHatStyle === "pilot_earflap") && (
+                <DimensionField
+                  label="Crown Gore Panels"
+                  value={params.papercraftSides}
+                  unit="pcs"
+                  min={4}
+                  max={8}
+                  step={1}
+                  onChange={(v) => update({ papercraftSides: Math.round(v) })}
+                />
+              )}
+
+              {params.babyHatStyle !== "beanie_6panel" && (
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={params.includeChinTies}
+                    onChange={(e) => update({ includeChinTies: e.target.checked })}
+                    className="rounded border-slate-300 text-[#1d4ed8] focus:ring-[#1d4ed8]"
+                  />
+                  <span>Include matching chin-tie straps</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {/* Sewing & Quilting: Quilt Designer & Border Studio */}
+          {params.fittingType === "sewing_quilt" && (() => {
+            const hasInnerBorder =
+              params.quiltBorderStyle === "double" ||
+              params.quiltBorderStyle === "cornerstone_frame" ||
+              params.quiltBorderStyle === "triple_piano" ||
+              params.quiltBorderStyle === "checkerboard" ||
+              params.quiltBorderStyle === "sawtooth_border";
+            const hasOuterBorder = params.quiltBorderStyle !== "none";
+            const centerW =
+              params.quiltCols * params.quiltBlockSize +
+              Math.max(0, params.quiltCols - 1) * params.quiltSashingWidth;
+            const centerH =
+              params.quiltRows * params.quiltBlockSize +
+              Math.max(0, params.quiltRows - 1) * params.quiltSashingWidth;
+            const borderTotal =
+              (hasInnerBorder ? params.quiltInnerBorderWidth * 2 : 0) +
+              (hasOuterBorder ? params.quiltOuterBorderWidth * 2 : 0);
+            const totalW = centerW + borderTotal;
+            const totalH = centerH + borderTotal;
+            const areaSqIn =
+              u === "mm" ? (totalW / 25.4) * (totalH / 25.4) : totalW * totalH;
+            const estTopYards = Math.max(0.5, (areaSqIn * 1.25) / (42 * 36));
+            const estBackYards = Math.max(0.75, ((areaSqIn * 1.18) / (42 * 36)));
+
+            return (
+              <div className="space-y-3.5">
+                <div className="space-y-1">
+                  <label htmlFor="quilt-size-preset" className="block text-xs font-medium text-slate-600">
+                    Quilt Size Preset
+                  </label>
+                  <select
+                    id="quilt-size-preset"
+                    value={params.quiltSizePreset}
+                    onChange={(e) => {
+                      const presetId = e.target.value as QuiltSizePreset;
+                      const spec = QUILT_SIZE_PRESETS.find((s) => s.id === presetId);
+                      const f = u === "mm" ? 25.4 : 1;
+                      const r = (n: number) =>
+                        u === "mm" ? Math.round(n * f) : Math.round(n * 100) / 100;
+                      if (spec) {
+                        update({
+                          quiltSizePreset: presetId,
+                          quiltCols: spec.cols,
+                          quiltRows: spec.rows,
+                          quiltBlockSize: r(spec.blockSizeIn),
+                          quiltSashingWidth: r(spec.sashingIn),
+                          quiltInnerBorderWidth: r(spec.innerBorderIn),
+                          quiltOuterBorderWidth: r(spec.outerBorderIn),
+                        });
+                      } else {
+                        update({ quiltSizePreset: presetId });
+                      }
+                    }}
+                    className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                  >
+                    {QUILT_SIZE_PRESETS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="quilt-design-select" className="block text-xs font-medium text-slate-600">
+                    Block Pattern Design
+                  </label>
+                  <select
+                    id="quilt-design-select"
+                    value={params.quiltDesign}
+                    onChange={(e) => update({ quiltDesign: e.target.value as QuiltDesign })}
+                    className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                  >
+                    {QUILT_DESIGNS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    {QUILT_DESIGNS.find((d) => d.id === params.quiltDesign)?.description}
+                  </p>
+                </div>
+
+                {/* Curated Multi-Fabric Color Palettes */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-slate-600">Fabric Colorway</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {QUILT_PALETTES.map((pal) => {
+                      const active = params.quiltPalette === pal.id;
+                      return (
+                        <button
+                          key={pal.id}
+                          type="button"
+                          onClick={() => update({ quiltPalette: pal.id as QuiltPaletteId })}
+                          className={`text-left px-2 py-1.5 rounded-md border transition-colors ${
+                            active
+                              ? "border-[#1d4ed8] bg-blue-50/60 text-slate-900"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center gap-0.5 mb-1">
+                            {[pal.primary, pal.secondary, pal.accent, pal.outerBorder, pal.background].map(
+                              (hex, idx) => (
+                                <span
+                                  key={idx}
+                                  className="h-2.5 flex-1 first:rounded-l-xs last:rounded-r-xs border border-black/10"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              )
+                            )}
+                          </div>
+                          <span className="block text-[11px] font-medium leading-tight truncate">
+                            {pal.label.split("&")[0].trim()}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Block Grid & Sashing */}
+                <div className="pt-2 border-t border-slate-100 space-y-3">
+                  <DimensionField
+                    label="Block Columns"
+                    value={params.quiltCols}
+                    unit="col"
+                    min={2}
+                    max={6}
+                    step={1}
+                    onChange={(v) => update({ quiltCols: Math.round(v) })}
+                  />
+                  <DimensionField
+                    label="Block Rows"
+                    value={params.quiltRows}
+                    unit="row"
+                    min={2}
+                    max={6}
+                    step={1}
+                    onChange={(v) => update({ quiltRows: Math.round(v) })}
+                  />
+                  <DimensionField
+                    label="Finished Block Size"
+                    value={params.quiltBlockSize}
+                    unit={u}
+                    min={u === "mm" ? 100 : 4}
+                    max={u === "mm" ? 460 : 18}
+                    step={u === "mm" ? 10 : 1}
+                    onChange={(v) => update({ quiltBlockSize: v })}
+                  />
+                  <DimensionField
+                    label="Sashing Width (0 = None)"
+                    value={params.quiltSashingWidth}
+                    unit={u}
+                    min={0}
+                    max={u === "mm" ? 75 : 3}
+                    step={u === "mm" ? 5 : 0.25}
+                    onChange={(v) => update({ quiltSashingWidth: v })}
+                  />
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={params.quiltAlternateBlocks}
+                      onChange={(e) => update({ quiltAlternateBlocks: e.target.checked })}
+                      className="rounded border-slate-300 text-[#1d4ed8] focus:ring-[#1d4ed8]"
+                    />
+                    <span>Alternate block color inversion</span>
+                  </label>
+                </div>
+
+                {/* Border Designer */}
+                <div className="pt-2.5 border-t border-slate-100 space-y-3">
+                  <div className="space-y-1">
+                    <label htmlFor="quilt-border-style" className="block text-xs font-medium text-slate-600">
+                      Border Design
+                    </label>
+                    <select
+                      id="quilt-border-style"
+                      value={params.quiltBorderStyle}
+                      onChange={(e) =>
+                        update({ quiltBorderStyle: e.target.value as QuiltBorderStyle })
+                      }
+                      className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                    >
+                      {QUILT_BORDER_STYLES.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      {QUILT_BORDER_STYLES.find((b) => b.id === params.quiltBorderStyle)?.description}
+                    </p>
+                  </div>
+
+                  {hasOuterBorder && (
+                    <>
+                      <div className="space-y-1">
+                        <span className="block text-[11px] font-medium text-slate-500">
+                          Border Corner Join
+                        </span>
+                        <div className="grid grid-cols-2 p-0.5 bg-slate-100 rounded-md">
+                          {(
+                            [
+                              { id: "butted", label: "Butted Square" },
+                              { id: "mitered", label: "45° Mitered" },
+                            ] as Array<{ id: QuiltBorderCorner; label: string }>
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => update({ quiltBorderCorner: opt.id })}
+                              className={`py-1.5 lg:py-1 text-xs lg:text-[11px] font-medium rounded transition-colors ${
+                                params.quiltBorderCorner === opt.id
+                                  ? "bg-white text-slate-900 shadow-xs"
+                                  : "text-slate-500 hover:text-slate-800"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {hasInnerBorder && (
+                        <DimensionField
+                          label="Inner Stop Border Width"
+                          value={params.quiltInnerBorderWidth}
+                          unit={u}
+                          min={u === "mm" ? 15 : 0.75}
+                          max={u === "mm" ? 100 : 4}
+                          step={u === "mm" ? 5 : 0.25}
+                          onChange={(v) => update({ quiltInnerBorderWidth: v })}
+                        />
+                      )}
+
+                      <DimensionField
+                        label="Outer Border Width"
+                        value={params.quiltOuterBorderWidth}
+                        unit={u}
+                        min={u === "mm" ? 35 : 1.5}
+                        max={u === "mm" ? 230 : 9}
+                        step={u === "mm" ? 5 : 0.5}
+                        onChange={(v) => update({ quiltOuterBorderWidth: v })}
+                      />
+                    </>
+                  )}
+                </div>
+
+                {/* Live Finished Dimensions & Yardage Estimator */}
+                <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2.5 space-y-1 text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Finished Quilt Top</span>
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                      {totalW.toFixed(1)} × {totalH.toFixed(1)} {u}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Est. Top / Backing (42&quot; WOF)</span>
+                    <span className="font-mono text-slate-700 tabular-nums">
+                      ~{estTopYards.toFixed(1)} yd / ~{estBackYards.toFixed(1)} yd
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Crochet Amigurumi Characters: Futurama Main Cast */}
+          {params.fittingType === "crochet_character" && (() => {
+            const activeChar =
+              CROCHET_CHARACTERS.find((c) => c.id === params.crochetCharacter) ??
+              CROCHET_CHARACTERS[0];
+            return (
+              <div className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-600">
+                      Futurama Main Cast ({CROCHET_CHARACTERS.length})
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      {activeChar.skillLevel}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {CROCHET_CHARACTERS.map((char) => {
+                      const active = params.crochetCharacter === char.id;
+                      return (
+                        <button
+                          key={char.id}
+                          type="button"
+                          onClick={() => {
+                            const f = u === "mm" ? 25.4 : 1;
+                            const nextH =
+                              u === "mm"
+                                ? Math.round(char.defaultHeightIn * f)
+                                : char.defaultHeightIn;
+                            update({
+                              crochetCharacter: char.id,
+                              height: nextH,
+                            });
+                          }}
+                          className={`text-left px-2 py-1.5 rounded-md border transition-colors ${
+                            active
+                              ? "border-[#1d4ed8] bg-blue-50/70 text-slate-900"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center gap-0.5 mb-1">
+                            {char.swatches.map((hex, i) => (
+                              <span
+                                key={i}
+                                className="h-2 flex-1 first:rounded-l-xs last:rounded-r-xs border border-black/10"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                          <span className="block text-[11px] font-medium leading-tight truncate">
+                            {char.shortName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
+                    <strong className="text-slate-700">{activeChar.name}:</strong>{" "}
+                    {activeChar.description}
+                  </p>
+                </div>
+
+                <DimensionField
+                  label="Finished Doll Height"
+                  value={params.height}
+                  unit={u}
+                  min={u === "mm" ? 100 : 4}
+                  max={u === "mm" ? 460 : 18}
+                  step={u === "mm" ? 10 : 0.5}
+                  onChange={(v) => update({ height: v })}
+                />
+
+                <div className="space-y-1">
+                  <label htmlFor="crochet-yarn-weight" className="block text-xs font-medium text-slate-600">
+                    Yarn Weight &amp; Recommended Hook
+                  </label>
+                  <select
+                    id="crochet-yarn-weight"
+                    value={params.crochetYarnWeight}
+                    onChange={(e) =>
+                      update({ crochetYarnWeight: e.target.value as CrochetYarnWeight })
+                    }
+                    className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                  >
+                    {CROCHET_YARN_WEIGHTS.map((y) => (
+                      <option key={y.id} value={y.id}>
+                        {y.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="block text-[11px] font-medium text-slate-500">
+                    Stitch Terminology
+                  </span>
+                  <div className="grid grid-cols-2 p-0.5 bg-slate-100 rounded-md">
+                    {(
+                      [
+                        { id: "US", label: "US Terms (sc)" },
+                        { id: "UK", label: "UK Terms (dc)" },
+                      ] as Array<{ id: CrochetTerminology; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => update({ crochetTerminology: opt.id })}
+                        className={`py-1.5 lg:py-1 text-xs lg:text-[11px] font-medium rounded transition-colors ${
+                          params.crochetTerminology === opt.id
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={params.crochetIncludeAccessories}
+                    onChange={(e) => update({ crochetIncludeAccessories: e.target.checked })}
+                    className="rounded border-slate-300 text-[#1d4ed8] focus:ring-[#1d4ed8]"
+                  />
+                  <span>Include signature hair, outfit &amp; accessories</span>
+                </label>
+
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Open the <span className="font-semibold text-slate-700">Flat Pattern</span> tab for
+                  the full checkable round-by-round crochet pattern, yarn yardage list, and
+                  printable sheet.
+                </p>
+              </div>
+            );
+          })()}
+
           {/* Papercraft Loft */}
           {params.fittingType === "papercraft_loft" && (
             <>
@@ -1514,12 +2282,16 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           )}
         </section>
 
+        {params.fittingType !== "crochet_character" && (
+          <>
         <hr className="border-slate-100" />
 
         {/* 4. Seam Lock Profiles, Gauge & K-Factor Bend Deduction */}
         <section className="space-y-3.5">
           <h3 className="text-xs font-semibold text-slate-900">
-            Seam Lock &amp; Gauge (K-Factor)
+            {params.fittingType.startsWith("sewing_")
+              ? "Seam Allowance & Fabric Stock"
+              : "Seam Lock & Gauge (K-Factor)"}
           </h3>
 
           <div className="space-y-1">
@@ -1540,7 +2312,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                     : params.seamAllowance,
                 });
               }}
-              className="w-full h-8 px-2 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+              className="w-full h-10 lg:h-8 px-2 text-base lg:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
             >
               {SEAM_LOCK_SPECS.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -1555,7 +2327,11 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
           <DimensionField
             label={
-              params.seamLockType === "glue_tab" ? "Glue Tab Width" : "Seam Lock Allowance"
+              params.seamLockType === "sewing_seam"
+                ? "Sewing Seam Allowance"
+                : params.seamLockType === "glue_tab"
+                  ? "Glue Tab Width"
+                  : "Seam Lock Allowance"
             }
             value={params.seamAllowance}
             unit={u}
@@ -1586,10 +2362,17 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   update({ gaugeId: gId });
                 }
               }}
-              className="w-full h-8 px-2 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+              className="w-full h-10 lg:h-8 px-2 text-base lg:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
             >
               <optgroup label="HVAC Sheet Metal">
                 {SHEET_GAUGES.filter((g) => g.category === "HVAC Sheet Metal").map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Sewing &amp; Quilting Fabrics">
+                {SHEET_GAUGES.filter((g) => g.category === "Sewing & Quilting Fabrics").map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.label}
                   </option>
@@ -1605,48 +2388,51 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-600">K-Factor</label>
-              <input
-                type="number"
-                min={0.25}
-                max={0.55}
-                step={0.01}
-                value={params.kFactor}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (Number.isFinite(val)) {
-                    update({ kFactor: Math.max(0.25, Math.min(0.55, val)) });
-                  }
-                }}
-                className="w-full h-7 px-2 text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
-              />
+          {!params.fittingType.startsWith("sewing_") && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-slate-600">K-Factor</label>
+                <input
+                  type="number"
+                  min={0.25}
+                  max={0.55}
+                  step={0.01}
+                  value={params.kFactor}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (Number.isFinite(val)) {
+                      update({ kFactor: Math.max(0.25, Math.min(0.55, val)) });
+                    }
+                  }}
+                  className="w-full h-9 lg:h-7 px-2 text-base lg:text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-slate-600">
+                  Bend Radius ({u})
+                </label>
+                <input
+                  type="number"
+                  min={u === "mm" ? 0.2 : 0.01}
+                  max={u === "mm" ? 12 : 0.5}
+                  step={u === "mm" ? 0.1 : 0.005}
+                  value={params.bendRadius}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (Number.isFinite(val) && val > 0) {
+                      update({ bendRadius: val });
+                    }
+                  }}
+                  className="w-full h-9 lg:h-7 px-2 text-base lg:text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-600">
-                Bend Radius ({u})
-              </label>
-              <input
-                type="number"
-                min={u === "mm" ? 0.2 : 0.01}
-                max={u === "mm" ? 12 : 0.5}
-                step={u === "mm" ? 0.1 : 0.005}
-                value={params.bendRadius}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (Number.isFinite(val) && val > 0) {
-                    update({ bendRadius: val });
-                  }
-                }}
-                className="w-full h-7 px-2 text-xs font-mono tabular-nums text-right bg-slate-50 border border-slate-200 rounded text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
-              />
-            </div>
-          </div>
+          )}
 
           {params.fittingType !== "rect_taper" &&
             params.fittingType !== "papercraft_loft" &&
-            params.fittingType !== "imported_mesh" && (
+            params.fittingType !== "imported_mesh" &&
+            !params.fittingType.startsWith("sewing_") && (
               <DimensionField
                 label="Curve Divisions"
                 value={params.segments}
@@ -1658,6 +2444,8 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
               />
             )}
         </section>
+          </>
+        )}
 
         <hr className="border-slate-100" />
 
@@ -1704,15 +2492,18 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => onLoadPreset(preset)}
-                    className="flex-1 text-left text-xs font-medium text-slate-700 hover:text-[#1d4ed8] truncate"
+                    onClick={() => {
+                      onLoadPreset(preset);
+                      onMobileClose?.();
+                    }}
+                    className="flex-1 text-left text-xs font-medium text-slate-700 hover:text-[#1d4ed8] truncate py-1"
                   >
                     {preset.name}
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeletePreset(preset.id)}
-                    className="p-1 text-slate-400 hover:text-red-600 transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"
                     aria-label={`Delete ${preset.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1724,5 +2515,36 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
         </section>
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      {/* Desktop Persistent Sidebar (lg+) */}
+      {collapsed ? (
+        <div className="no-print hidden lg:flex h-full w-11 shrink-0 bg-white border-r border-slate-200 flex-col items-center py-3">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            title="Expand dimension inspector"
+            aria-label="Expand dimension inspector"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+        <div className="hidden lg:flex h-full shrink-0">{sidebarContent}</div>
+      )}
+
+      {/* Mobile Slide-Up Bottom Sheet Drawer (<lg) */}
+      {mobileOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex flex-col justify-end bg-slate-900/45 backdrop-blur-[2px] lg:hidden"
+          onClick={onMobileClose}
+        >
+          {sidebarContent}
+        </div>
+      )}
+    </>
   );
 };

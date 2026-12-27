@@ -110,6 +110,122 @@ function createProceduralTexture(
       ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
       ctx.stroke();
     }
+  } else if (preset === "cotton") {
+    // Crisp plain-weave quilting cotton micro-grid
+    ctx.fillStyle = "#f7f5f0";
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < size; i += 4) {
+      ctx.beginPath();
+      ctx.moveTo(i + 0.5, 0);
+      ctx.lineTo(i + 0.5, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i + 0.5);
+      ctx.lineTo(size, i + 0.5);
+      ctx.stroke();
+    }
+    let seed = 211;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 1800; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.22)" : "rgba(100,116,139,0.06)";
+      ctx.fillRect(x, y, 2, 2);
+    }
+  } else if (preset === "linen") {
+    // Organic slubbed natural linen canvas weave
+    ctx.fillStyle = "#e6dccb";
+    ctx.fillRect(0, 0, size, size);
+    let seed = 313;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < size; i += 5) {
+      ctx.strokeStyle = rand() > 0.5 ? "rgba(130, 108, 82, 0.14)" : "rgba(255, 248, 236, 0.22)";
+      ctx.lineWidth = 1 + (rand() > 0.8 ? 1 : 0);
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(size, i);
+      ctx.stroke();
+    }
+  } else if (preset === "leather") {
+    // Supple baby moccasin leather / soft pebble suede
+    ctx.fillStyle = "#c79a6b";
+    ctx.fillRect(0, 0, size, size);
+    let seed = 419;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 3600; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 1.2 + rand() * 2.4;
+      ctx.fillStyle = rand() > 0.48 ? "rgba(92, 56, 28, 0.09)" : "rgba(250, 228, 200, 0.11)";
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (preset === "yarn") {
+    // Tactile amigurumi single-crochet interlocking V-stitch texture
+    ctx.fillStyle = "#f4f2ee";
+    ctx.fillRect(0, 0, size, size);
+    const cellW = 16;
+    const cellH = 14;
+    for (let row = 0; row <= Math.ceil(size / cellH); row++) {
+      const y = row * cellH;
+      const xShift = (row % 2) * (cellW * 0.5);
+      // Subtle horizontal round groove shadow
+      ctx.strokeStyle = "rgba(30, 41, 59, 0.12)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y);
+      ctx.stroke();
+
+      for (let col = -1; col <= Math.ceil(size / cellW) + 1; col++) {
+        const cx = col * cellW + xShift;
+        // Left & right legs of single-crochet "V" / "X" yarn under stitch
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - cellW * 0.32, y + 2.5);
+        ctx.lineTo(cx, y + cellH - 2.5);
+        ctx.lineTo(cx + cellW * 0.32, y + 2.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(51, 65, 85, 0.17)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(cx - cellW * 0.36, y + 3.2);
+        ctx.lineTo(cx, y + cellH - 1.5);
+        ctx.lineTo(cx + cellW * 0.36, y + 3.2);
+        ctx.stroke();
+      }
+    }
+    // Soft micro yarn halo flecks
+    let seed = 521;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 1600; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.22)" : "rgba(71,85,105,0.08)";
+      ctx.fillRect(x, y, 2, 1.5);
+    }
   } else {
     // Architectural white cardstock
     ctx.fillStyle = "#f2f0ea";
@@ -146,7 +262,14 @@ export function createMaterialBundle(
 
   const specs: Record<
     MaterialPreset,
-    { color: number; metalness: number; roughness: number; tabColor: number; tabRoughness: number }
+    {
+      color: number;
+      metalness: number;
+      roughness: number;
+      sheen?: number;
+      tabColor: number;
+      tabRoughness: number;
+    }
   > = {
     galvanized: {
       color: 0xdbe2ea,
@@ -183,15 +306,51 @@ export function createMaterialBundle(
       tabColor: 0xcbd5e1,
       tabRoughness: 0.96,
     },
+    cotton: {
+      color: 0xffffff,
+      metalness: 0.0,
+      roughness: 0.88,
+      sheen: 0.35,
+      tabColor: 0xbfdbfe,
+      tabRoughness: 0.92,
+    },
+    linen: {
+      color: 0xf5efe6,
+      metalness: 0.0,
+      roughness: 0.92,
+      sheen: 0.28,
+      tabColor: 0xd6c7b2,
+      tabRoughness: 0.95,
+    },
+    leather: {
+      color: 0xf7eee5,
+      metalness: 0.02,
+      roughness: 0.72,
+      sheen: 0.22,
+      tabColor: 0xd4a373,
+      tabRoughness: 0.85,
+    },
+    yarn: {
+      color: 0xffffff,
+      metalness: 0.0,
+      roughness: 0.94,
+      sheen: 0.62,
+      tabColor: 0xfde68a,
+      tabRoughness: 0.96,
+    },
   };
 
-  const s = specs[preset];
+  const s = specs[preset] ?? specs.cotton;
 
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
     map: tex,
     color: s.color,
+    vertexColors: true,
     metalness: s.metalness,
     roughness: s.roughness,
+    sheen: s.sheen ?? 0.0,
+    sheenRoughness: 0.75,
+    sheenColor: new THREE.Color(0xffffff),
     clearcoat: s.metalness > 0.5 ? 0.18 : 0.0,
     clearcoatRoughness: 0.35,
     side: THREE.DoubleSide,

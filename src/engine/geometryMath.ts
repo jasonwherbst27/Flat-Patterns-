@@ -183,6 +183,7 @@ export interface EvaluatedFace3D {
   hingeSegment?: [Vec3, Vec3];
   foldKind: "mountain" | "valley" | "roll";
   unfoldAngle: number;
+  fillColor?: string;
 }
 
 interface Mat3 {
@@ -476,6 +477,10 @@ export function evaluatePieceAtUnfold(
         } else if (lockType === "lap") {
           chamferFactor = 0.25;
           scoreRatio = 0;
+        } else if (lockType === "sewing_seam") {
+          // Square fabric seam allowance
+          chamferFactor = 0.04;
+          scoreRatio = 0;
         } else {
           // glue_tab (22 deg chamfer)
           chamferFactor = 0.45;
@@ -523,6 +528,7 @@ export function evaluatePieceAtUnfold(
       hingeSegment,
       foldKind: f.foldKind,
       unfoldAngle: f.unfoldAngle,
+      fillColor: f.fillColor,
     });
   }
 
@@ -568,6 +574,7 @@ export function finalizePiece2D(piece: PatternPiece): PatternPiece {
 
   const edgeCounts = new Map<string, { a: Vec2; b: Vec2; count: number }>();
   const outlinePolygons2D: Vec2[][] = [];
+  const outlinePolygonColors2D: Array<string | undefined> = [];
   let area = 0;
 
   let minX = Infinity,
@@ -585,6 +592,7 @@ export function finalizePiece2D(piece: PatternPiece): PatternPiece {
   for (const ef of flatFaces) {
     const poly2D: Vec2[] = ef.verts.map((v) => ({ x: v.x, y: v.z }));
     outlinePolygons2D.push(poly2D);
+    outlinePolygonColors2D.push(ef.fillColor);
     area += faceArea3D(ef.verts);
 
     for (let i = 0; i < poly2D.length; i++) {
@@ -603,7 +611,7 @@ export function finalizePiece2D(piece: PatternPiece): PatternPiece {
 
   const lines2D: PatternLine2D[] = [];
 
-  // Track edges that have a glue/seam tab attached so their base edge becomes a fold line instead of cut line
+  // Track edges that have a glue/seam tab attached so their base edge becomes a fold or stitch line instead of cut line
   const tabBaseEdges = new Set<string>();
   for (const ef of flatFaces) {
     for (const tab of ef.tabs) {
@@ -615,8 +623,13 @@ export function finalizePiece2D(piece: PatternPiece): PatternPiece {
       lines2D.push({ x1: b.x, y1: b.y, x2: c.x, y2: c.y, kind: "tab" });
       lines2D.push({ x1: c.x, y1: c.y, x2: d.x, y2: d.y, kind: "tab" });
       lines2D.push({ x1: d.x, y1: d.y, x2: a.x, y2: a.y, kind: "tab" });
-      // Base of tab is a fold line (90 deg seam or glue fold)
-      lines2D.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind: "mountain", angleDeg: 90 });
+      if (tab.lockType === "sewing_seam") {
+        // Sewing stitch line (dashed, no press-brake bend deduction)
+        lines2D.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind: "seam_score" });
+      } else {
+        // Base of tab is a fold line (90 deg seam or glue fold)
+        lines2D.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind: "mountain", angleDeg: 90 });
+      }
       // Secondary internal brake score line for Pittsburgh, Standing, and Grooved lock seams
       if (tab.scoreLine) {
         const [sa, sb] = tab.scoreLine;
@@ -685,6 +698,7 @@ export function finalizePiece2D(piece: PatternPiece): PatternPiece {
     ...piece,
     lines2D,
     outlinePolygons2D,
+    outlinePolygonColors2D,
     area,
     bbox2D: {
       minX,

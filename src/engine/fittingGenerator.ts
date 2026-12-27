@@ -35,6 +35,12 @@ import {
   buildTabletopStairs,
   buildTabletopTower,
 } from "./tabletopGenerators";
+import {
+  buildBabyHat,
+  buildBabyShoe,
+  buildQuiltPattern,
+} from "./sewingGenerators";
+import { buildCrochetCharacter } from "./crochetGenerators";
 
 function ensureOutward(verts: Vec3[], refInside: Vec3): Vec3[] {
   const n = faceNormal(verts);
@@ -1783,6 +1789,26 @@ export function generateFitting(params: FittingParams): BuiltFitting {
     case "tabletop_stairs": {
       const r = buildTabletopStairs(params);
       return finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+    }
+    case "sewing_baby_shoe": {
+      const r = buildBabyShoe(params);
+      return finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+    }
+    case "sewing_baby_hat": {
+      const r = buildBabyHat(params);
+      return finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+    }
+    case "sewing_quilt": {
+      const r = buildQuiltPattern(params);
+      return finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+    }
+    case "crochet_character": {
+      const r = buildCrochetCharacter(params);
+      const built = finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+      return {
+        ...built,
+        crochetPattern: r.crochetPattern,
+      };
     }
     case "papercraft_loft":
       return buildPapercraftLoft(params);

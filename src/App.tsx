@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  Box,
+  Download,
+  LayoutGrid,
+  Scissors,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { FittingParams, PrintPaperSize, SavedPreset } from "./types/fitting";
 import { DEFAULT_FITTING_PARAMS } from "./engine/presets";
 import { generateFitting } from "./engine/fittingGenerator";
@@ -12,10 +20,18 @@ type ActiveTab = "studio" | "blueprint" | "papercraft" | "print";
 
 const STORAGE_KEY = "foldcraft_saved_presets_v1";
 
+const NAV_TABS = [
+  { id: "studio" as const, label: "3D Studio", mobileLabel: "3D View", icon: Box },
+  { id: "blueprint" as const, label: "Flat Pattern", mobileLabel: "Pattern", icon: Scissors },
+  { id: "papercraft" as const, label: "Papercraft & 3D", mobileLabel: "3D & Photo", icon: Sparkles },
+  { id: "print" as const, label: "Nest & Print", mobileLabel: "Nest/Print", icon: LayoutGrid },
+];
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
   const [params, setParams] = useState<FittingParams>(DEFAULT_FITTING_PARAMS);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // 3D Unfold / Exploded Scrub Bar State
   const [scrubMode, setScrubMode] = useState<ScrubMode>("unfold");
@@ -84,9 +100,9 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#f4f6f9] text-slate-900">
-      {/* Strict 3-Zone Top Navigation Bar Contract */}
-      <header className="no-print h-14 shrink-0 flex items-center justify-between gap-8 px-6 bg-white border-b border-slate-200 z-30">
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#f4f6f9] text-slate-900">
+      {/* Adaptive Top Navigation Bar: Compact Mobile Bar (<lg) & Strict 3-Zone Bar (lg+) */}
+      <header className="no-print h-[52px] lg:h-14 shrink-0 flex items-center justify-between gap-3 lg:gap-8 px-3.5 sm:px-6 bg-white border-b border-slate-200 z-30">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#studio"
@@ -94,21 +110,14 @@ export default function App() {
             e.preventDefault();
             setActiveTab("studio");
           }}
-          className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
         >
           FoldCraft
         </a>
 
-        {/* Zone 2: 4 Concise Single-Line Navigation Links */}
-        <nav className="flex items-center gap-6 text-sm font-medium text-slate-600 overflow-x-auto">
-          {(
-            [
-              { id: "studio", label: "3D Studio" },
-              { id: "blueprint", label: "Flat Pattern" },
-              { id: "papercraft", label: "Papercraft & 3D" },
-              { id: "print", label: "Nest & Print" },
-            ] as const
-          ).map((tab) => {
+        {/* Zone 2 (Desktop): 4 Concise Single-Line Navigation Links */}
+        <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600">
+          {NAV_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -130,26 +139,41 @@ export default function App() {
           })}
         </nav>
 
-        {/* Zone 3: 1 Primary Action CTA */}
-        <div className="shrink-0">
+        {/* Zone 3: Primary Action CTA (+ Mobile Specs Sheet Trigger on <lg) */}
+        <div className="flex items-center gap-2 shrink-0">
+          {activeTab !== "papercraft" && (
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+              aria-label="Open fitting dimensions and dictation"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#1d4ed8]" />
+              Specs
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setExportModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#1d4ed8] rounded-lg hover:bg-[#1e40af] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[38px] lg:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold text-white bg-[#1d4ed8] rounded-lg hover:bg-[#1e40af] transition-colors whitespace-nowrap shrink-0"
           >
-            Export DXF / SVG
+            <Download className="w-3.5 h-3.5 lg:hidden" />
+            <span className="hidden sm:inline">Export DXF / SVG</span>
+            <span className="sm:hidden">Export</span>
           </button>
         </div>
       </header>
 
       {/* Main Workspace Area */}
-      <main className="flex-1 flex min-h-0 overflow-hidden">
+      <main className="flex-1 flex min-h-0 overflow-hidden relative">
         {activeTab !== "papercraft" && (
           <ParameterSidebar
             params={params}
             onChange={handleParamsChange}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+            mobileOpen={mobileDrawerOpen}
+            onMobileClose={() => setMobileDrawerOpen(false)}
             savedPresets={savedPresets}
             onSavePreset={handleSavePreset}
             onDeletePreset={handleDeletePreset}
@@ -171,6 +195,7 @@ export default function App() {
               onScrubChange={setScrubValue}
               motionGuideOpen={motionGuideOpen}
               onToggleMotionGuide={() => setMotionGuideOpen((o) => !o)}
+              onOpenMobileSpecs={() => setMobileDrawerOpen(true)}
             />
           )}
 
@@ -206,7 +231,35 @@ export default function App() {
         </div>
       </main>
 
-      {/* Quick Export Modal */}
+      {/* Mobile Bottom Navigation Bar (Thumb Reach Zone, <lg only) */}
+      <nav
+        aria-label="Primary mobile navigation"
+        className="no-print lg:hidden shrink-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 pb-safe"
+      >
+        <div className="grid grid-cols-4 h-[60px]">
+          {NAV_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors ${
+                  active ? "text-[#1d4ed8]" : "text-slate-500 active:text-slate-900"
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${active ? "stroke-[2.25]" : "stroke-[1.75]"}`} />
+                <span className={`text-[10px] leading-tight tracking-tight ${active ? "font-semibold" : "font-medium"}`}>
+                  {tab.mobileLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Quick Export Modal / Mobile Bottom Sheet */}
       <ExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}

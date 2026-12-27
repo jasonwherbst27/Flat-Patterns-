@@ -16,6 +16,10 @@ export type FittingType =
   | "tabletop_tower"
   | "tabletop_bunker"
   | "tabletop_stairs"
+  | "sewing_baby_shoe"
+  | "sewing_baby_hat"
+  | "sewing_quilt"
+  | "crochet_character"
   | "papercraft_loft"
   | "imported_mesh";
 
@@ -23,19 +27,96 @@ export type CrossSectionShape = "square" | "round";
 
 export type FacadeStyle = "none" | "stone" | "timber" | "brick" | "scifi";
 
+export type BabyShoeSize =
+  | "nb"
+  | "s1"
+  | "s2"
+  | "s3"
+  | "s4"
+  | "s5"
+  | "s6"
+  | "s7"
+  | "s8"
+  | "s9"
+  | "s10";
+
+export type BabyShoeStyle = "moccasin" | "mary_jane" | "bootie" | "oxford";
+
+export type BabyHatSize = "preemie" | "nb" | "3_6m" | "6_12m" | "12_24m" | "2_4t" | "4_6y";
+
+export type BabyHatStyle = "sun_hat" | "beanie_6panel" | "pixie_bonnet" | "pilot_earflap";
+
+export type QuiltSizePreset =
+  | "wall_mini"
+  | "baby_crib"
+  | "toddler"
+  | "lap_throw"
+  | "twin"
+  | "queen"
+  | "king";
+
+export type QuiltDesign =
+  | "nine_patch"
+  | "pinwheel"
+  | "flying_geese"
+  | "ohio_star"
+  | "log_cabin"
+  | "sawtooth_star"
+  | "churn_dash"
+  | "chevron_hst";
+
+export type QuiltBorderStyle =
+  | "none"
+  | "single"
+  | "double"
+  | "triple_piano"
+  | "checkerboard"
+  | "sawtooth_border"
+  | "cornerstone_frame";
+
+export type QuiltBorderCorner = "butted" | "mitered";
+
+export type QuiltPaletteId =
+  | "heirloom_indigo"
+  | "meadow_sage"
+  | "nursery_pastel"
+  | "modern_bauhaus"
+  | "autumn_spice"
+  | "monochrome_linen";
+
+export type CrochetCharacterId =
+  | "fry"
+  | "leela"
+  | "bender"
+  | "farnsworth"
+  | "zoidberg"
+  | "amy"
+  | "hermes"
+  | "nibbler"
+  | "zapp";
+
+export type CrochetYarnWeight = "sport" | "dk" | "worsted" | "bulky" | "super_bulky";
+
+export type CrochetTerminology = "US" | "UK";
+
 export type MaterialPreset =
   | "galvanized"
   | "copper"
   | "stainless"
   | "kraft"
-  | "cardstock";
+  | "cardstock"
+  | "cotton"
+  | "linen"
+  | "leather"
+  | "yarn";
 
 export type SeamLockType =
   | "lap"
   | "pittsburgh"
   | "standing"
   | "grooved"
-  | "glue_tab";
+  | "glue_tab"
+  | "sewing_seam";
 
 export type SheetGaugeId =
   | "ga26"
@@ -46,12 +127,15 @@ export type SheetGaugeId =
   | "ga16"
   | "card_65lb"
   | "card_110lb"
-  | "chipboard";
+  | "chipboard"
+  | "quilting_cotton"
+  | "canvas_linen"
+  | "soft_leather";
 
 export interface SheetGaugeSpec {
   id: SheetGaugeId;
   label: string;
-  category: "HVAC Sheet Metal" | "Papercraft Stock";
+  category: "HVAC Sheet Metal" | "Papercraft Stock" | "Sewing & Quilting Fabrics";
   thicknessIn: number;
   defaultKFactor: number;
   defaultBendRadiusIn: number;
@@ -63,7 +147,10 @@ export type DevelopmentMethod =
   | "Radial-Line Development"
   | "Dihedral Hinge Unfolding"
   | "Spanning-Tree Mesh Unfolding"
-  | "Architectural Facade Unfolding";
+  | "Architectural Facade Unfolding"
+  | "Apparel Sloper & Seam Drafting"
+  | "Quilt Piecing & Border Drafting"
+  | "Amigurumi Spiral Rounds";
 
 export interface PapercraftRing {
   y: number;
@@ -120,6 +207,29 @@ export interface FittingParams {
   tabletopGrid: boolean;
   facadeStyle: FacadeStyle;
   stepCount: number;
+  // Sewing & Quilting params
+  babyShoeSize: BabyShoeSize;
+  babyShoeStyle: BabyShoeStyle;
+  babyHatSize: BabyHatSize;
+  babyHatStyle: BabyHatStyle;
+  includeChinTies: boolean;
+  quiltSizePreset: QuiltSizePreset;
+  quiltDesign: QuiltDesign;
+  quiltCols: number;
+  quiltRows: number;
+  quiltBlockSize: number;
+  quiltSashingWidth: number;
+  quiltBorderStyle: QuiltBorderStyle;
+  quiltBorderCorner: QuiltBorderCorner;
+  quiltInnerBorderWidth: number;
+  quiltOuterBorderWidth: number;
+  quiltPalette: QuiltPaletteId;
+  quiltAlternateBlocks: boolean;
+  // Crochet Amigurumi Character params
+  crochetCharacter: CrochetCharacterId;
+  crochetYarnWeight: CrochetYarnWeight;
+  crochetTerminology: CrochetTerminology;
+  crochetIncludeAccessories: boolean;
   // Papercraft loft params
   papercraftTitle: string;
   papercraftSides: number;
@@ -162,8 +272,10 @@ export interface FoldFace {
   }>;
   /** Optional 3D interior cutout loops (windows, doors, hatches) coplanar with this face */
   cutoutLoops3D?: Vec3[][];
-  /** Optional 3D engraved surface segments (tactical 1" grid, stone/timber/sci-fi panel lines) */
+  /** Optional 3D engraved surface segments (tactical 1" grid, stone/timber/sci-fi panel lines, stitch lines, grainlines) */
   etchSegments3D?: Array<[Vec3, Vec3]>;
+  /** Optional hex fabric/surface fill color for multi-fabric sewing & quilting visualizations */
+  fillColor?: string;
 }
 
 export interface PatternLine2D {
@@ -199,6 +311,7 @@ export interface PatternPiece {
   /** Precomputed 2D flat lines & metadata */
   lines2D: PatternLine2D[];
   outlinePolygons2D: Vec2[][];
+  outlinePolygonColors2D?: Array<string | undefined>;
   bbox2D: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
   area: number;
   labelPos2D: Vec2;
@@ -226,6 +339,53 @@ export interface MotionGuideOverlay {
   steps: MotionGuideStep[];
 }
 
+export interface CrochetRoundStep {
+  roundLabel: string;
+  instruction: string;
+  stitchCount: number;
+  colorName?: string;
+  colorHex?: string;
+  note?: string;
+}
+
+export interface CrochetPartPattern {
+  id: string;
+  name: string;
+  quantity: number;
+  yarnColorName: string;
+  yarnColorHex: string;
+  stuffed: boolean;
+  rounds: CrochetRoundStep[];
+  finishingNote: string;
+}
+
+export interface CrochetYarnRequirement {
+  colorName: string;
+  hex: string;
+  yards: number;
+  grams: number;
+  usage: string;
+}
+
+export interface CrochetPatternDocument {
+  characterId: CrochetCharacterId;
+  characterName: string;
+  series: string;
+  tagline: string;
+  skillLevel: "Beginner" | "Intermediate" | "Advanced";
+  finishedHeightDisplay: string;
+  yarnWeightLabel: string;
+  hookSizeLabel: string;
+  gaugeLabel: string;
+  safetyEyesLabel: string;
+  stuffingLabel: string;
+  terminology: CrochetTerminology;
+  abbreviations: Array<{ code: string; meaning: string }>;
+  yarnList: CrochetYarnRequirement[];
+  parts: CrochetPartPattern[];
+  assemblySteps: string[];
+}
+
 export interface BuiltFitting {
   params: FittingParams;
   method: DevelopmentMethod;
@@ -240,6 +400,7 @@ export interface BuiltFitting {
   bendSchedule: BendScheduleEntry[];
   totalBendDeduction: number;
   materialThickness: number;
+  crochetPattern?: CrochetPatternDocument;
 }
 
 export interface SavedPreset {
@@ -272,6 +433,7 @@ export type PrintPaperSize =
   | "sheet_4x10"
   | "craft_12x12"
   | "craft_12x24"
+  | "laser_30x20"
   | "poster_22x28";
 
 export type PaperCategory =

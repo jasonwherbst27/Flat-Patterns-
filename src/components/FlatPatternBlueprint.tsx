@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileCode2,
   Grid3X3,
@@ -8,6 +11,7 @@ import {
   Maximize2,
   Printer,
   RotateCw,
+  SlidersHorizontal,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -22,6 +26,7 @@ import {
   triggerFileDownload,
 } from "../engine/exporters";
 import { mapPointToNestedSheet, nestFittingOnSheets } from "../engine/nester";
+import { CrochetPatternSheet } from "./CrochetPatternSheet";
 
 export type LayoutViewMode = "nested" | "tiled";
 
@@ -75,6 +80,25 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
   const [showLabels, setShowLabels] = useState(true);
   const [showTileGrid, setShowTileGrid] = useState(true);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const [mobileScheduleOpen, setMobileScheduleOpen] = useState(true);
+  const [showWrittenCrochet, setShowWrittenCrochet] = useState<boolean>(
+    Boolean(fitting.crochetPattern)
+  );
+
+  useEffect(() => {
+    if (fitting.crochetPattern) {
+      setShowWrittenCrochet(true);
+    } else {
+      setShowWrittenCrochet(false);
+    }
+  }, [Boolean(fitting.crochetPattern)]);
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const panRef = useRef(pan);
+  const zoomRef = useRef(zoom);
+  panRef.current = pan;
+  zoomRef.current = zoom;
 
   const draggingRef = useRef<{
     active: boolean;
@@ -88,6 +112,24 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
     startY: 0,
     origX: 0,
     origY: 0,
+  });
+
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    startMidX: number;
+    startMidY: number;
+    origPanX: number;
+    origPanY: number;
+  }>({
+    active: false,
+    startDist: 0,
+    startZoom: 1,
+    startMidX: 0,
+    startMidY: 0,
+    origPanX: 0,
+    origPanY: 0,
   });
 
   const paperSpec = useMemo(
@@ -190,17 +232,57 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    draggingRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: pan.x,
-      origY: pan.y,
-    };
     e.currentTarget.setPointerCapture(e.pointerId);
+    const map = activePointersRef.current;
+    map.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (map.size === 1) {
+      pinchRef.current.active = false;
+      draggingRef.current = {
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: panRef.current.x,
+        origY: panRef.current.y,
+      };
+    } else if (map.size === 2) {
+      draggingRef.current.active = false;
+      const [p1, p2] = Array.from(map.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      pinchRef.current = {
+        active: true,
+        startDist: Math.max(10, dist),
+        startZoom: zoomRef.current,
+        startMidX: (p1.x + p2.x) * 0.5,
+        startMidY: (p1.y + p2.y) * 0.5,
+        origPanX: panRef.current.x,
+        origPanY: panRef.current.y,
+      };
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const map = activePointersRef.current;
+    if (!map.has(e.pointerId)) return;
+    map.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (map.size >= 2 && pinchRef.current.active) {
+      const [p1, p2] = Array.from(map.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const midX = (p1.x + p2.x) * 0.5;
+      const midY = (p1.y + p2.y) * 0.5;
+      const nextZoom = Math.max(
+        0.35,
+        Math.min(6, pinchRef.current.startZoom * (dist / pinchRef.current.startDist))
+      );
+      setZoom(nextZoom);
+      setPan({
+        x: pinchRef.current.origPanX + (midX - pinchRef.current.startMidX),
+        y: pinchRef.current.origPanY + (midY - pinchRef.current.startMidY),
+      });
+      return;
+    }
+
     if (!draggingRef.current.active) return;
     const dx = e.clientX - draggingRef.current.startX;
     const dy = e.clientY - draggingRef.current.startY;
@@ -211,8 +293,26 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-    draggingRef.current.active = false;
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    const map = activePointersRef.current;
+    map.delete(e.pointerId);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (map.size === 1) {
+      pinchRef.current.active = false;
+      const [remaining] = Array.from(map.values());
+      draggingRef.current = {
+        active: true,
+        startX: remaining.x,
+        startY: remaining.y,
+        origX: panRef.current.x,
+        origY: panRef.current.y,
+      };
+    } else if (map.size === 0) {
+      pinchRef.current.active = false;
+      draggingRef.current.active = false;
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -263,208 +363,280 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
   return (
     <div className="flex flex-col h-full w-full bg-[#f8fafc]">
       {/* Primary Architectural Paper, Nesting & Export Toolbar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2.5 px-5 py-2.5 bg-white border-b border-slate-200">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Mode Toggle: Sheet Nesting vs Tiled Print */}
-          <div className="flex items-center p-0.5 bg-slate-100 rounded-lg shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                onLayoutModeChange("nested");
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                layoutMode === "nested"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Sheet Nesting
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onLayoutModeChange("tiled");
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                layoutMode === "tiled"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Grid3X3 className="w-3.5 h-3.5" />
-              Tiled Print
-            </button>
+      <div className="no-print bg-white border-b border-slate-200 px-3 md:px-5 py-2 md:py-2.5 space-y-2 md:space-y-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:gap-2.5">
+          {/* Always-visible compact row: Mode Toggle + Mobile Options/Print triggers */}
+          <div className="flex items-center justify-between w-full md:w-auto gap-2">
+            {/* Mode Toggle: Written Crochet Pattern (when crochet) / Sheet Nesting / Tiled Print */}
+            <div className="flex items-center p-0.5 bg-slate-100 rounded-lg shrink-0">
+              {fitting.crochetPattern && (
+                <button
+                  type="button"
+                  onClick={() => setShowWrittenCrochet(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    showWrittenCrochet
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Crochet Pattern</span>
+                  <span className="sm:hidden">Stitches</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWrittenCrochet(false);
+                  onLayoutModeChange("nested");
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  !showWrittenCrochet && layoutMode === "nested"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sheet Nesting</span>
+                <span className="sm:hidden">Nested</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWrittenCrochet(false);
+                  onLayoutModeChange("tiled");
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  !showWrittenCrochet && layoutMode === "tiled"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Grid3X3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Tiled Print</span>
+                <span className="sm:hidden">Tiled</span>
+              </button>
+            </div>
+
+            {/* Mobile-only Options & Quick Print buttons */}
+            <div className="flex md:hidden items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileOptionsOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  mobileOptionsOpen
+                    ? "bg-slate-900 border-slate-900 text-white"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+                aria-expanded={mobileOptionsOpen}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Sheet</span>
+                {mobileOptionsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{printCount}</span>
+              </button>
+            </div>
           </div>
 
-          {/* Architectural Paper & Stock Sheet Picker */}
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label="Architectural paper or stock sheet size"
-              value={paperSize}
-              onChange={(e) => onPaperSizeChange(e.target.value as PrintPaperSize)}
-              className="h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-800 max-w-[235px] focus:outline-none focus:border-[#1d4ed8]"
-            >
-              {PAPER_CATEGORIES.map((cat) => (
-                <optgroup key={cat} label={cat}>
-                  {PAPER_SPECS.filter((p) => p.category === cat).map((p) => (
-                    <option key={p.id} value={p.id}>
+          {/* Sheet Controls & Export Buttons (collapsible on <md, inline on md+) */}
+          <div
+            className={`${
+              mobileOptionsOpen ? "flex" : "hidden"
+            } md:flex flex-wrap items-center justify-between gap-2.5 w-full md:w-auto md:flex-1 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100`}
+          >
+            <div className="flex flex-wrap items-center gap-2 md:gap-2.5 w-full md:w-auto">
+              {/* Architectural Paper & Stock Sheet Picker */}
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                <select
+                  aria-label="Architectural paper or stock sheet size"
+                  value={paperSize}
+                  onChange={(e) => onPaperSizeChange(e.target.value as PrintPaperSize)}
+                  className="flex-1 sm:flex-initial h-10 md:h-8 px-2.5 text-base md:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-800 sm:max-w-[235px] focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {PAPER_CATEGORIES.map((cat) => (
+                    <optgroup key={cat} label={cat}>
+                      {PAPER_SPECS.filter((p) => p.category === cat).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => onLandscapeChange(!landscape)}
+                  className="inline-flex items-center gap-1 h-10 md:h-8 px-2.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+                  title="Toggle portrait/landscape sheet orientation"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  {landscape ? "Landscape" : "Portrait"}
+                </button>
+              </div>
+
+              {/* Scale Selector */}
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Print scale preset"
+                  value={
+                    SCALE_PRESETS.some((p) => Math.abs(p.value - printScale) < 0.001)
+                      ? String(printScale)
+                      : "custom"
+                  }
+                  onChange={(e) => {
+                    if (e.target.value !== "custom") {
+                      onPrintScaleChange(parseFloat(e.target.value));
+                    }
+                  }}
+                  className="h-10 md:h-8 px-2 text-base md:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:border-[#1d4ed8]"
+                >
+                  {SCALE_PRESETS.map((p) => (
+                    <option key={p.label} value={p.value}>
                       {p.label}
                     </option>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => onLandscapeChange(!landscape)}
-              className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap"
-              title="Toggle portrait/landscape sheet orientation"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              {landscape ? "Landscape" : "Portrait"}
-            </button>
-          </div>
+                  {!SCALE_PRESETS.some((p) => Math.abs(p.value - printScale) < 0.001) && (
+                    <option value="custom">Custom ({Math.round(printScale * 100)}%)</option>
+                  )}
+                </select>
+                <input
+                  type="number"
+                  min={5}
+                  max={200}
+                  step={5}
+                  value={Math.round(printScale * 100)}
+                  onChange={(e) => {
+                    const pct = Math.max(5, Math.min(200, Number(e.target.value) || 100));
+                    onPrintScaleChange(pct / 100);
+                  }}
+                  aria-label="Custom scale percentage"
+                  className="w-16 md:w-14 h-10 md:h-8 px-1.5 text-base md:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-slate-800 text-right focus:outline-none focus:border-[#1d4ed8]"
+                />
+                <span className="text-xs text-slate-500">%</span>
+              </div>
 
-          {/* Scale Selector */}
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label="Print scale preset"
-              value={
-                SCALE_PRESETS.some((p) => Math.abs(p.value - printScale) < 0.001)
-                  ? String(printScale)
-                  : "custom"
-              }
-              onChange={(e) => {
-                if (e.target.value !== "custom") {
-                  onPrintScaleChange(parseFloat(e.target.value));
-                }
-              }}
-              className="h-8 px-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:border-[#1d4ed8]"
-            >
-              {SCALE_PRESETS.map((p) => (
-                <option key={p.label} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-              {!SCALE_PRESETS.some((p) => Math.abs(p.value - printScale) < 0.001) && (
-                <option value="custom">Custom ({Math.round(printScale * 100)}%)</option>
+              {/* Nesting-specific inline controls */}
+              {layoutMode === "nested" && (
+                <div className="flex flex-wrap items-center gap-2 md:pl-2 md:border-l border-slate-200">
+                  <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                    <span>Qty</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={nestQuantity}
+                      onChange={(e) =>
+                        onNestQuantityChange(
+                          Math.max(1, Math.min(24, parseInt(e.target.value, 10) || 1))
+                        )
+                      }
+                      className="w-14 md:w-12 h-10 md:h-8 px-1.5 text-base md:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-right text-slate-900"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                    <span>Gap</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={unit === "mm" ? 50 : 2}
+                      step={unit === "mm" ? 2 : 0.125}
+                      value={partSpacing}
+                      onChange={(e) =>
+                        onPartSpacingChange(Math.max(0, parseFloat(e.target.value) || 0))
+                      }
+                      className="w-16 md:w-14 h-10 md:h-8 px-1.5 text-base md:text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-right text-slate-900"
+                    />
+                    <span className="font-mono text-[11px] text-slate-400">{unit}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => onAllowRotationChange(!allowRotation)}
+                    className={`h-10 md:h-8 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      allowRotation
+                        ? "bg-slate-900 text-white"
+                        : "border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    Auto-Rotate 90°
+                  </button>
+                </div>
               )}
-            </select>
-            <input
-              type="number"
-              min={5}
-              max={200}
-              step={5}
-              value={Math.round(printScale * 100)}
-              onChange={(e) => {
-                const pct = Math.max(5, Math.min(200, Number(e.target.value) || 100));
-                onPrintScaleChange(pct / 100);
-              }}
-              aria-label="Custom scale percentage"
-              className="w-14 h-8 px-1.5 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-slate-800 text-right focus:outline-none focus:border-[#1d4ed8]"
-            />
-            <span className="text-xs text-slate-500">%</span>
-          </div>
 
-          {/* Nesting-specific inline controls */}
-          {layoutMode === "nested" && (
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <label className="inline-flex items-center gap-1 text-xs text-slate-600">
-                <span>Qty</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={nestQuantity}
-                  onChange={(e) =>
-                    onNestQuantityChange(Math.max(1, Math.min(24, parseInt(e.target.value, 10) || 1)))
-                  }
-                  className="w-12 h-8 px-1.5 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-right text-slate-900"
-                />
-              </label>
-              <label className="inline-flex items-center gap-1 text-xs text-slate-600">
-                <span>Gap</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={unit === "mm" ? 50 : 2}
-                  step={unit === "mm" ? 2 : 0.125}
-                  value={partSpacing}
-                  onChange={(e) =>
-                    onPartSpacingChange(Math.max(0, parseFloat(e.target.value) || 0))
-                  }
-                  className="w-14 h-8 px-1.5 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-right text-slate-900"
-                />
-                <span className="font-mono text-[11px] text-slate-400">{unit}</span>
-              </label>
+              {layoutMode === "tiled" && (
+                <button
+                  type="button"
+                  onClick={() => setShowTileGrid((v) => !v)}
+                  className={`h-10 md:h-8 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    showTileGrid
+                      ? "bg-slate-900 text-white"
+                      : "border border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  Tile Grid ({tilePlan.cols}×{tilePlan.rows})
+                </button>
+              )}
+            </div>
+
+            {/* Export & Print Action Buttons */}
+            <div className="flex items-center gap-2 w-full md:w-auto">
               <button
                 type="button"
-                onClick={() => onAllowRotationChange(!allowRotation)}
-                className={`h-8 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  allowRotation
-                    ? "bg-slate-900 text-white"
-                    : "border border-slate-200 text-slate-600 hover:bg-slate-100"
-                }`}
+                onClick={handleDownloadSVG}
+                className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 h-10 md:h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
               >
-                Auto-Rotate 90°
+                <Download className="w-3.5 h-3.5" />
+                {layoutMode === "nested" ? `Sheet ${activeSheetIdx + 1} SVG` : "SVG"}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadDXF}
+                className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 h-10 md:h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                {layoutMode === "nested" ? `Sheet ${activeSheetIdx + 1} DXF` : "DXF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="hidden md:inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-medium rounded-md bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print {printCount} {printCount === 1 ? "Sheet" : "Sheets"}
               </button>
             </div>
-          )}
-
-          {layoutMode === "tiled" && (
-            <button
-              type="button"
-              onClick={() => setShowTileGrid((v) => !v)}
-              className={`h-8 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                showTileGrid
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              Tile Grid ({tilePlan.cols}×{tilePlan.rows})
-            </button>
-          )}
-        </div>
-
-        {/* Export & Print Action Buttons */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadSVG}
-            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {layoutMode === "nested" ? `Sheet ${activeSheetIdx + 1} SVG` : "SVG"}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadDXF}
-            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
-          >
-            <FileCode2 className="w-3.5 h-3.5" />
-            {layoutMode === "nested" ? `Sheet ${activeSheetIdx + 1} DXF` : "DXF"}
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-medium rounded-md bg-[#1d4ed8] text-white hover:bg-[#1e40af] transition-colors whitespace-nowrap"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Print {printCount} {printCount === 1 ? "Sheet" : "Sheets"}
-          </button>
+          </div>
         </div>
       </div>
 
+      {/* Written Round-by-Round Amigurumi Crochet Pattern View */}
+      {showWrittenCrochet && fitting.crochetPattern ? (
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <CrochetPatternSheet pattern={fitting.crochetPattern} />
+        </div>
+      ) : (
+        <>
       {/* Secondary Sheet-Selector & Yield Strip (when in Sheet Nesting mode) */}
       {layoutMode === "nested" && (
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 px-5 py-2 bg-slate-50 border-b border-slate-200 text-xs">
-          <div className="flex items-center gap-2 overflow-x-auto">
-            <span className="font-medium text-slate-500 whitespace-nowrap">Nested Sheets:</span>
+        <div className="no-print flex items-center justify-between gap-2 md:gap-3 px-3 md:px-5 py-1.5 md:py-2 bg-slate-50 border-b border-slate-200 text-xs overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="hidden sm:inline font-medium text-slate-500 whitespace-nowrap">
+              Nested Sheets:
+            </span>
             {nesting.sheets.map((sh) => (
               <button
                 key={sh.sheetIndex}
@@ -476,26 +648,28 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
                     : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                Sheet {sh.sheetIndex + 1} ({sh.utilizationPct.toFixed(0)}%)
+                S{sh.sheetIndex + 1} ({sh.utilizationPct.toFixed(0)}%)
               </button>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-slate-600 tabular-nums">
+          <div className="flex items-center gap-2.5 md:gap-4 text-slate-600 tabular-nums shrink-0 whitespace-nowrap">
             <span>
-              Yield:{" "}
+              Yield{" "}
               <strong className="font-mono text-slate-900">
-                {nesting.overallUtilizationPct.toFixed(1)}%
+                {nesting.overallUtilizationPct.toFixed(0)}%
               </strong>
             </span>
-            <span aria-hidden="true">·</span>
-            <span>
+            <span className="hidden sm:inline" aria-hidden="true">
+              ·
+            </span>
+            <span className="hidden sm:inline">
               Scrap:{" "}
               <strong className="font-mono text-slate-700">{nesting.scrapPct.toFixed(1)}%</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Cut Path:{" "}
+              Cut{" "}
               <strong className="font-mono text-slate-900">
                 {nesting.totalCutLength.toFixed(1)} {unit}
               </strong>
@@ -503,14 +677,14 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
             <button
               type="button"
               onClick={() => setShowRollLines((v) => !v)}
-              className="text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
+              className="hidden md:inline text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
             >
               {showRollLines ? "Hide Roll Lines" : "Show Roll Lines"}
             </button>
             <button
               type="button"
               onClick={() => setShowLabels((v) => !v)}
-              className="text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
+              className="hidden md:inline text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
             >
               {showLabels ? "Hide Labels" : "Show Labels"}
             </button>
@@ -520,15 +694,14 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
 
       {/* Oversized Part Notice in Nesting Mode */}
       {layoutMode === "nested" && nesting.oversizedCount > 0 && (
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-5 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3 md:px-5 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900">
+          <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
+            <span className="leading-snug">
               {nesting.oversizedCount}{" "}
               {nesting.oversizedCount === 1 ? "part exceeds" : "parts exceed"}{" "}
-              <strong>{paperSpec.shortLabel}</strong> printable area at{" "}
-              {Math.round(printScale * 100)}% scale. Choose a larger architectural sheet (e.g. ARCH D /
-              4×8 ft stock), reduce print scale, or switch to Tiled Print.
+              <strong>{paperSpec.shortLabel}</strong> at {Math.round(printScale * 100)}%. Pick a
+              larger sheet, lower scale, or switch to Tiled Print.
             </span>
           </div>
           <button
@@ -536,21 +709,22 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
             onClick={() => onLayoutModeChange("tiled")}
             className="font-semibold text-amber-950 underline hover:text-amber-700 whitespace-nowrap"
           >
-            Switch to Tiled Print →
+            Tiled Print →
           </button>
         </div>
       )}
 
-      {/* Main Blueprint Canvas + Right-Hand Cut & Bend Deduction Rail */}
-      <div className="no-print flex-1 flex min-h-0 overflow-hidden">
-        <div className="relative flex-1 overflow-hidden bg-[#eef2f6]">
+      {/* Main Blueprint Canvas + Right-Hand / Collapsible Bottom Cut & Bend Deduction Rail */}
+      <div className="no-print flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+        <div className="relative flex-1 min-h-[220px] overflow-hidden bg-[#eef2f6]">
           {layoutMode === "nested" && activeSheet ? (
             /* NESTED SHEET VECTOR CANVAS */
             <svg
-              className="w-full h-full cursor-grab active:cursor-grabbing"
+              className="w-full h-full cursor-grab active:cursor-grabbing touch-none select-none"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
               onWheel={handleWheel}
               viewBox={`${-nestPad} ${-nestPad} ${nesting.sheetW + nestPad * 2} ${nesting.sheetH + nestPad * 2}`}
               preserveAspectRatio="xMidYMid meet"
@@ -626,11 +800,13 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
                             return `${m.x},${m.y}`;
                           })
                           .join(" ");
+                        const fillCol = pl.piece.outlinePolygonColors2D?.[pIdx];
                         return (
                           <polygon
                             key={pIdx}
                             points={pts}
-                            fill="#f8fafc"
+                            fill={fillCol ?? "#f8fafc"}
+                            fillOpacity={fillCol ? 0.86 : 1}
                             stroke="none"
                           />
                         );
@@ -699,10 +875,11 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
           ) : (
             /* MULTI-PAGE TILED PRINT BLUEPRINT CANVAS */
             <svg
-              className="w-full h-full cursor-grab active:cursor-grabbing"
+              className="w-full h-full cursor-grab active:cursor-grabbing touch-none select-none"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
               onWheel={handleWheel}
               viewBox={`${bb.minX - pad} ${bb.minY - pad} ${vbW} ${vbH}`}
               preserveAspectRatio="xMidYMid meet"
@@ -772,15 +949,18 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
 
                 {fitting.pieces.map((piece) => (
                   <g key={`fill-${piece.id}`}>
-                    {piece.outlinePolygons2D.map((poly, idx) => (
-                      <polygon
-                        key={idx}
-                        points={poly.map((p) => `${p.x},${p.y}`).join(" ")}
-                        fill="#ffffff"
-                        fillOpacity={0.92}
-                        stroke="none"
-                      />
-                    ))}
+                    {piece.outlinePolygons2D.map((poly, idx) => {
+                      const fillCol = piece.outlinePolygonColors2D?.[idx];
+                      return (
+                        <polygon
+                          key={idx}
+                          points={poly.map((p) => `${p.x},${p.y}`).join(" ")}
+                          fill={fillCol ?? "#ffffff"}
+                          fillOpacity={fillCol ? 0.86 : 0.92}
+                          stroke="none"
+                        />
+                      );
+                    })}
                   </g>
                 ))}
 
@@ -836,44 +1016,48 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
           )}
 
           {/* Legend & Zoom Controls */}
-          <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-3.5 bg-white/95 border border-slate-200 rounded-lg px-3.5 py-2 text-xs text-slate-600 shadow-xs">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-[#0f172a] inline-block" /> Cut
+          <div className="absolute bottom-2.5 sm:bottom-4 left-2.5 sm:left-4 right-2.5 sm:right-4 flex items-end justify-between gap-2 pointer-events-none">
+            <div className="pointer-events-auto flex items-center gap-3 bg-white/95 border border-slate-200 rounded-lg px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs text-slate-600 shadow-xs overflow-x-auto no-scrollbar whitespace-nowrap min-w-0">
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 h-0.5 bg-[#0f172a] inline-block" /> Cut
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-dashed border-[#c2410c] inline-block" /> Mountain
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 border-t-2 border-dashed border-[#c2410c] inline-block" />{" "}
+                Mountain
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-dotted border-[#1d4ed8] inline-block" /> Valley
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 border-t-2 border-dotted border-[#1d4ed8] inline-block" />{" "}
+                Valley
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-dashed border-[#7c3aed] inline-block" /> Lock Score
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 border-t-2 border-dashed border-[#7c3aed] inline-block" />{" "}
+                {fitting.params.fittingType.startsWith("sewing_") ? "Stitch Line" : "Lock Score"}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-[#dc2626] inline-block" /> Cutout
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 h-0.5 bg-[#dc2626] inline-block" /> Cutout
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-[#0f766e] inline-block" /> Etch / Grid
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-3.5 sm:w-4 h-0.5 bg-[#0f766e] inline-block" />{" "}
+                {fitting.params.fittingType.startsWith("sewing_") ? "Grainline / Notch" : "Etch / Grid"}
               </span>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1 bg-white/95 border border-slate-200 rounded-lg p-1 shadow-xs">
+            <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 bg-white/95 border border-slate-200 rounded-lg p-1 shadow-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.max(0.35, z / 1.2))}
-                className="p-1.5 rounded hover:bg-slate-100 text-slate-700"
+                className="p-2 sm:p-1.5 rounded hover:bg-slate-100 text-slate-700"
                 aria-label="Zoom out"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <span className="font-mono text-xs text-slate-700 px-1.5 tabular-nums">
+              <span className="font-mono text-xs text-slate-700 px-1 sm:px-1.5 tabular-nums">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(6, z * 1.2))}
-                className="p-1.5 rounded hover:bg-slate-100 text-slate-700"
+                className="p-2 sm:p-1.5 rounded hover:bg-slate-100 text-slate-700"
                 aria-label="Zoom in"
               >
                 <ZoomIn className="w-4 h-4" />
@@ -884,7 +1068,7 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
                 }}
-                className="p-1.5 rounded hover:bg-slate-100 text-slate-700"
+                className="p-2 sm:p-1.5 rounded hover:bg-slate-100 text-slate-700"
                 aria-label="Reset zoom"
                 title="Reset view"
               >
@@ -894,9 +1078,35 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
           </div>
         </div>
 
-        {/* Dedicated Print, Nesting & K-Factor Bend Deduction Rail (shown in Print & Scale tab, or compact summary) */}
+        {/* Dedicated Print, Nesting & K-Factor Bend Deduction Rail (right rail on lg+, collapsible bottom drawer on <lg) */}
         {mode === "print" && (
-          <aside className="w-[340px] shrink-0 bg-white border-l border-slate-200 overflow-y-auto p-5 space-y-6">
+          <aside className="w-full lg:w-[340px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col max-h-[46dvh] lg:max-h-none">
+            <button
+              type="button"
+              onClick={() => setMobileScheduleOpen((v) => !v)}
+              className="lg:hidden flex items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-100 text-left bg-slate-50/70"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-900 truncate">
+                  Sheet &amp; Bend Schedule · {nesting.totalSheets}{" "}
+                  {nesting.totalSheets === 1 ? "sheet" : "sheets"} (
+                  {nesting.overallUtilizationPct.toFixed(0)}% yield)
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1d4ed8] shrink-0">
+                {mobileScheduleOpen ? "Hide" : "Show"}
+                {mobileScheduleOpen ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+            <div
+              className={`${
+                mobileScheduleOpen ? "block" : "hidden"
+              } lg:block overflow-y-auto p-4 lg:p-5 space-y-5 lg:space-y-6`}
+            >
             {/* Sheet Nesting & Material Yield Summary */}
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
@@ -1018,11 +1228,15 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
                 ))}
               </div>
             </div>
+            </div>
           </aside>
         )}
       </div>
+        </>
+      )}
 
       {/* Print-Only Output (renders either Nested Sheets OR Tiled Print Pages cleanly for window.print()) */}
+      {!(showWrittenCrochet && fitting.crochetPattern) && (
       <div className="hidden print-only">
         {layoutMode === "nested"
           ? nesting.sheets.map((sheet, idx) => (
@@ -1131,6 +1345,7 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
               </div>
             ))}
       </div>
+      )}
     </div>
   );
 };
