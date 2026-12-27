@@ -5,8 +5,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 /**
- * Post-build plugin that merges emitted CSS and JS bundles directly into dist/index.html,
- * producing a single 100% offline, self-contained HTML file ready for GitHub Pages.
+ * Post-build plugin that merges emitted CSS and JS bundles directly into dist/index.html
+ * (and mirrors it to docs/index.html for branch-based GitHub Pages), producing a single
+ * 100% offline, self-contained HTML file that runs on GitHub Pages AND local file:// URLs.
  */
 function inlineSingleFileHtmlPlugin() {
   return {
@@ -21,11 +22,18 @@ function inlineSingleFileHtmlPlugin() {
 
       let html = fs.readFileSync(indexPath, 'utf-8');
       const filesToDelete: string[] = [];
+      const inlinedScripts: string[] = [];
 
       // Remove modulepreload hints since everything is inlined into one script tag
       html = html.replace(/<link[^>]*rel=["']modulepreload["'][^>]*>\s*/gi, '');
 
-      // Inline all emitted local stylesheet links
+      // Remove dev-only static GitHub Pages root fallback script if present
+      html = html.replace(
+        /<script\b[^>]*id=["']dev-ghpages-fallback["'][^>]*>[\s\S]*?<\/script>\s*/gi,
+        ''
+      );
+
+      // Inline all emitted local stylesheet links inside <head>
       html = html.replace(
         /<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*\/?>/gi,
         (match, href: string) => {
@@ -39,21 +47,45 @@ function inlineSingleFileHtmlPlugin() {
         }
       );
 
-      // Inline all emitted local module scripts
+      // Extract emitted local script bundles (remove from <head> so they run AFTER <div id="root">)
       html = html.replace(
-        /<script\b[^>]*type=["']module["'][^>]*src=["']([^"']+)["'][^>]*><\/script>/gi,
+        /<script\b[^>]*src=["']([^"']+)["'][^>]*><\/script>\s*/gi,
         (match, src: string) => {
           if (/^https?:\/\//i.test(src)) return match;
           const cleanRel = src.replace(/^\.?\//, '');
           const jsPath = path.join(distDir, cleanRel);
           if (!fs.existsSync(jsPath)) return match;
-          const js = fs.readFileSync(jsPath, 'utf-8').replace(/<\/script/gi, '<\\/script');
+          const js = fs
+            .readFileSync(jsPath, 'utf-8')
+            .replace(/<\/script/gi, '<\\/script')
+            .replace(/<!--/g, '<\\!--');
           filesToDelete.push(jsPath);
-          return `<script id="foldcraft-inline-bundle" type="module">${js}</script>`;
+          inlinedScripts.push(js);
+          return '';
         }
       );
 
+      // Inject classic IIFE bundle at the end of <body> right after <div id="root"></div>
+      // Classic <script> (non-module) works seamlessly on both https:// GitHub Pages AND file:// disk
+      if (inlinedScripts.length > 0) {
+        const combinedJs = inlinedScripts.join('\n;\n');
+        const scriptTag = `\n    <script id="foldcraft-inline-bundle">${combinedJs}</script>\n  `;
+        if (/<\/body>/i.test(html)) {
+          html = html.replace(/<\/body>/i, () => `${scriptTag}</body>`);
+        } else {
+          html += scriptTag;
+        }
+      }
+
       fs.writeFileSync(indexPath, html, 'utf-8');
+
+      // Mirror the standalone single-file build to docs/index.html for zero-config GitHub Pages
+      const docsDir = path.resolve(__dirname, 'docs');
+      fs.mkdirSync(docsDir, {recursive: true});
+      fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf-8');
+      // Prevent GitHub Pages Jekyll from altering or ignoring files
+      fs.writeFileSync(path.join(distDir, '.nojekyll'), '', 'utf-8');
+      fs.writeFileSync(path.join(docsDir, '.nojekyll'), '', 'utf-8');
 
       // Remove now-inlined loose asset files and empty assets folder
       for (const filePath of filesToDelete) {
@@ -69,9 +101,15 @@ function inlineSingleFileHtmlPlugin() {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
   return {
     base: './',
+    define:
+      command === 'build'
+        ? {
+            'process.env.NODE_ENV': JSON.stringify('production'),
+          }
+        : undefined,
     plugins: [
       react(),
       tailwindcss(),
@@ -101,6 +139,8 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 3000,
       rollupOptions: {
         output: {
+          format: 'iife',
+          name: 'FoldCraftApp',
           codeSplitting: false,
         },
       },

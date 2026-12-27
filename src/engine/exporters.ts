@@ -694,7 +694,10 @@ export async function downloadStandaloneHtml(): Promise<{
       document.querySelector('meta[name="description"]')?.getAttribute("content") ??
       "Offline parametric 3D & flat-pattern studio for sheet metal, sewing, quilting, crochet, tabletop terrain, and papercraft.";
 
-    const safeScript = inlineScript.textContent.replace(/<\/script/gi, "<\\/script");
+    const closeScriptTag = "</" + "script>";
+    const safeScript = inlineScript.textContent
+      .replace(/<\/script/gi, "<\\/script")
+      .replace(/<!--/g, "<\\!--");
     const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -707,9 +710,9 @@ export async function downloadStandaloneHtml(): Promise<{
     <meta property="og:description" content="${escapeXml(descMeta)}" />
     ${styleBlocks.join("\n    ")}
   </head>
-  <body class="bg-[#f8fafc] text-[#0f172a] antialiased">
+  <body class="bg-[#f4f6f9] text-[#0f172a] antialiased">
     <div id="root"></div>
-    <script id="foldcraft-inline-bundle" type="module">${safeScript}</script>
+    <script id="foldcraft-inline-bundle">${safeScript}${closeScriptTag}
   </body>
 </html>
 `;

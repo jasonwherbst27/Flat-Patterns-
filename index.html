@@ -24,6 +24,20 @@
   </head>
   <body class="bg-[#f4f6f9] text-[#0f172a] antialiased selection:bg-[#1d4ed8]/15 selection:text-[#1d4ed8]">
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script
+      type="module"
+      src="/src/main.tsx"
+      onerror="window.__foldcraftDevLoadFailed = true;"
+    ></script>
+    <script id="dev-ghpages-fallback">
+      // Only runs when raw repository root index.html is served statically (e.g. GitHub Pages root branch)
+      // Automatically removed during Vite production build.
+      setTimeout(function () {
+        var root = document.getElementById("root");
+        if (window.__foldcraftDevLoadFailed || (root && root.childElementCount === 0)) {
+          window.location.replace("./docs/index.html");
+        }
+      }, 600);
+    </script>
   </body>
 </html>

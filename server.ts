@@ -14,14 +14,35 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: "16mb" }));
 
+  const getLatestMtimeMs = (targetPath: string): number => {
+    if (!fs.existsSync(targetPath)) return 0;
+    const stat = fs.statSync(targetPath);
+    if (!stat.isDirectory()) return stat.mtimeMs;
+    let latest = stat.mtimeMs;
+    for (const entry of fs.readdirSync(targetPath)) {
+      latest = Math.max(latest, getLatestMtimeMs(path.join(targetPath, entry)));
+    }
+    return latest;
+  };
+
   // Serve the single-file, 100% offline self-contained dist/index.html for GitHub Pages download
   app.get("/api/standalone-html", (_req, res) => {
     try {
       const distIndex = path.resolve(__dirname, "dist", "index.html");
       let needsBuild = !fs.existsSync(distIndex);
       if (!needsBuild) {
+        const distMtime = fs.statSync(distIndex).mtimeMs;
+        const latestSrcMtime = Math.max(
+          getLatestMtimeMs(path.resolve(__dirname, "src")),
+          getLatestMtimeMs(path.resolve(__dirname, "index.html")),
+          getLatestMtimeMs(path.resolve(__dirname, "vite.config.ts"))
+        );
         const existing = fs.readFileSync(distIndex, "utf-8");
-        if (!existing.includes('id="foldcraft-inline-bundle"')) {
+        if (
+          latestSrcMtime > distMtime ||
+          !existing.includes('<script id="foldcraft-inline-bundle">') ||
+          existing.includes("jsxDEV")
+        ) {
           needsBuild = true;
         }
       }
@@ -29,6 +50,7 @@ async function createServer() {
       if (needsBuild) {
         execFileSync("npm", ["run", "build"], {
           cwd: __dirname,
+          env: { ...process.env, NODE_ENV: "production" },
           stdio: "pipe",
           timeout: 120_000,
         });
