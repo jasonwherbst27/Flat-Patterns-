@@ -41,6 +41,7 @@ import {
   buildQuiltPattern,
 } from "./sewingGenerators";
 import { buildCrochetCharacter } from "./crochetGenerators";
+import { buildCrochetDice, buildPapercraftDice, buildSewingDicePillow } from "./diceGenerators";
 
 function ensureOutward(verts: Vec3[], refInside: Vec3): Vec3[] {
   const n = faceNormal(verts);
@@ -1800,7 +1801,21 @@ export function generateFitting(params: FittingParams): BuiltFitting {
     }
     case "sewing_quilt": {
       const r = buildQuiltPattern(params);
-      return finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+      const built = finalizeFitting(params, r.method, r.title, r.pieces, r.motionGuide);
+      return {
+        ...built,
+        quiltColorSummary: r.quiltColorSummary,
+      };
+    }
+    case "sewing_dice_pillow": {
+      const r = buildSewingDicePillow(params);
+      return finalizeFitting(
+        params,
+        "Apparel Sloper & Seam Drafting",
+        r.title,
+        r.pieces,
+        r.motionGuide
+      );
     }
     case "crochet_character": {
       const r = buildCrochetCharacter(params);
@@ -1809,6 +1824,30 @@ export function generateFitting(params: FittingParams): BuiltFitting {
         ...built,
         crochetPattern: r.crochetPattern,
       };
+    }
+    case "crochet_dice": {
+      const r = buildCrochetDice(params);
+      const built = finalizeFitting(
+        params,
+        "Amigurumi Spiral Rounds",
+        r.title,
+        r.pieces,
+        r.motionGuide
+      );
+      return {
+        ...built,
+        crochetPattern: r.crochetPattern,
+      };
+    }
+    case "papercraft_dice": {
+      const r = buildPapercraftDice(params);
+      return finalizeFitting(
+        params,
+        "Dihedral Hinge Unfolding",
+        r.title,
+        r.pieces,
+        r.motionGuide
+      );
     }
     case "papercraft_loft":
       return buildPapercraftLoft(params);

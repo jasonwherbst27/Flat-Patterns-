@@ -19,11 +19,14 @@ import {
   CrochetTerminology,
   CrochetYarnWeight,
   CrossSectionShape,
+  DiceColorThemeId,
+  DiceShapeId,
   FacadeStyle,
   FittingParams,
   FittingType,
   QuiltBorderCorner,
   QuiltBorderStyle,
+  QuiltColorSummary,
   QuiltDesign,
   QuiltPaletteId,
   QuiltSizePreset,
@@ -39,6 +42,8 @@ import {
   BABY_SHOE_STYLES,
   CROCHET_CHARACTERS,
   CROCHET_YARN_WEIGHTS,
+  DICE_COLOR_THEMES,
+  DICE_SHAPES,
   DICTATION_EXAMPLES,
   FACADE_STYLES,
   FITTING_CATALOG,
@@ -71,6 +76,7 @@ interface ParameterSidebarProps {
     activeParams?: Partial<FittingParams>;
     savedPresets?: SavedPreset[];
   }) => void;
+  quiltColorSummary?: QuiltColorSummary;
 }
 
 function DimensionField({
@@ -137,6 +143,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
   onDeletePreset,
   onLoadPreset,
   onImportPresets,
+  quiltColorSummary,
 }) => {
   const [commandText, setCommandText] = useState("");
   const [parseFeedback, setParseFeedback] = useState<string | null>(null);
@@ -1628,15 +1635,154 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                     onChange={(e) => update({ quiltDesign: e.target.value as QuiltDesign })}
                     className="w-full h-10 lg:h-8 px-2.5 text-base lg:text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
                   >
-                    {QUILT_DESIGNS.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.label}
-                      </option>
-                    ))}
+                    <optgroup label="Traditional &amp; Modern Blocks">
+                      {QUILT_DESIGNS.filter((d) => d.group === "Traditional & Modern").map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Sacred Geometry">
+                      {QUILT_DESIGNS.filter((d) => d.group === "Sacred Geometry").map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                   <p className="text-[11px] text-slate-500 leading-snug">
                     {QUILT_DESIGNS.find((d) => d.id === params.quiltDesign)?.description}
                   </p>
+                </div>
+
+                {/* Block Grid Layout & Block Size (Adjustable 1–12 cols/rows & custom block size) */}
+                <div className="rounded-lg bg-slate-50/90 border border-slate-200/80 p-2.5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Block Grid &amp; Size
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                      {params.quiltCols} × {params.quiltRows} = {params.quiltCols * params.quiltRows}{" "}
+                      {params.quiltCols * params.quiltRows === 1 ? "block" : "blocks"}
+                    </span>
+                  </div>
+
+                  {/* Block Columns & Block Rows side-by-side steppers */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label htmlFor="quilt-cols-input" className="block text-[11px] font-medium text-slate-600">
+                        Block Columns
+                      </label>
+                      <div className="flex items-center border border-slate-200 rounded-md bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          aria-label="Decrease block columns"
+                          disabled={params.quiltCols <= 1}
+                          onClick={() => update({ quiltCols: Math.max(1, params.quiltCols - 1) })}
+                          className="w-7 h-8 lg:h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent text-sm font-medium border-r border-slate-200"
+                        >
+                          −
+                        </button>
+                        <input
+                          id="quilt-cols-input"
+                          type="number"
+                          min={1}
+                          max={12}
+                          step={1}
+                          value={params.quiltCols}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (!Number.isNaN(v)) {
+                              update({ quiltCols: Math.max(1, Math.min(12, v)) });
+                            }
+                          }}
+                          className="w-full h-8 lg:h-7 text-center font-mono text-xs font-semibold text-slate-900 focus:outline-none tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Increase block columns"
+                          disabled={params.quiltCols >= 12}
+                          onClick={() => update({ quiltCols: Math.min(12, params.quiltCols + 1) })}
+                          className="w-7 h-8 lg:h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent text-sm font-medium border-l border-slate-200"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="quilt-rows-input" className="block text-[11px] font-medium text-slate-600">
+                        Block Rows
+                      </label>
+                      <div className="flex items-center border border-slate-200 rounded-md bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          aria-label="Decrease block rows"
+                          disabled={params.quiltRows <= 1}
+                          onClick={() => update({ quiltRows: Math.max(1, params.quiltRows - 1) })}
+                          className="w-7 h-8 lg:h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent text-sm font-medium border-r border-slate-200"
+                        >
+                          −
+                        </button>
+                        <input
+                          id="quilt-rows-input"
+                          type="number"
+                          min={1}
+                          max={12}
+                          step={1}
+                          value={params.quiltRows}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (!Number.isNaN(v)) {
+                              update({ quiltRows: Math.max(1, Math.min(12, v)) });
+                            }
+                          }}
+                          className="w-full h-8 lg:h-7 text-center font-mono text-xs font-semibold text-slate-900 focus:outline-none tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Increase block rows"
+                          disabled={params.quiltRows >= 12}
+                          onClick={() => update({ quiltRows: Math.min(12, params.quiltRows + 1) })}
+                          className="w-7 h-8 lg:h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent text-sm font-medium border-l border-slate-200"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Finished Block Size slider + quick standard quilt block sizes */}
+                  <div className="space-y-1.5">
+                    <DimensionField
+                      label="Finished Block Size"
+                      value={params.quiltBlockSize}
+                      unit={u}
+                      min={u === "mm" ? 50 : 2}
+                      max={u === "mm" ? 760 : 30}
+                      step={u === "mm" ? 5 : 0.5}
+                      onChange={(v) => update({ quiltBlockSize: v })}
+                    />
+                    <div className="grid grid-cols-6 gap-1">
+                      {(u === "mm" ? [100, 150, 200, 250, 300, 400] : [4, 6, 8, 10, 12, 16]).map((sz) => {
+                        const active = Math.abs(params.quiltBlockSize - sz) < 0.01;
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => update({ quiltBlockSize: sz })}
+                            className={`py-1 text-[10px] font-mono font-medium rounded border transition-colors tabular-nums ${
+                              active
+                                ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            {u === "mm" ? `${sz}` : `${sz}"`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Curated Multi-Fabric Color Palettes */}
@@ -1676,35 +1822,8 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   </div>
                 </div>
 
-                {/* Block Grid & Sashing */}
+                {/* Sashing & Block Alternation */}
                 <div className="pt-2 border-t border-slate-100 space-y-3">
-                  <DimensionField
-                    label="Block Columns"
-                    value={params.quiltCols}
-                    unit="col"
-                    min={2}
-                    max={6}
-                    step={1}
-                    onChange={(v) => update({ quiltCols: Math.round(v) })}
-                  />
-                  <DimensionField
-                    label="Block Rows"
-                    value={params.quiltRows}
-                    unit="row"
-                    min={2}
-                    max={6}
-                    step={1}
-                    onChange={(v) => update({ quiltRows: Math.round(v) })}
-                  />
-                  <DimensionField
-                    label="Finished Block Size"
-                    value={params.quiltBlockSize}
-                    unit={u}
-                    min={u === "mm" ? 100 : 4}
-                    max={u === "mm" ? 460 : 18}
-                    step={u === "mm" ? 10 : 1}
-                    onChange={(v) => update({ quiltBlockSize: v })}
-                  />
                   <DimensionField
                     label="Sashing Width (0 = None)"
                     value={params.quiltSashingWidth}
@@ -1819,6 +1938,54 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {/* Live Piece Count by Fabric Color */}
+                {quiltColorSummary && quiltColorSummary.entries.length > 0 && (
+                  <div className="rounded-lg bg-white border border-slate-200 overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-b border-slate-200">
+                      <span className="text-[11px] font-semibold text-slate-800">
+                        Piece Count by Color
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-[#1d4ed8] tabular-nums">
+                        {quiltColorSummary.totalPieces} total
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {quiltColorSummary.entries.map((entry) => (
+                        <div
+                          key={entry.hex}
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-xs border border-black/15 shrink-0"
+                              style={{ backgroundColor: entry.hex }}
+                            />
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-800 truncate">
+                                {entry.roleLabel}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {entry.blockCount > 0 && `${entry.blockCount} block`}
+                                {entry.blockCount > 0 && entry.sashingAndBorderCount > 0 && " · "}
+                                {entry.sashingAndBorderCount > 0 &&
+                                  `${entry.sashingAndBorderCount} border/sash`}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <div className="font-semibold text-slate-900">
+                              {entry.pieceCount} pcs
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              ~{entry.estYards42Wof.toFixed(2)} yd
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1961,6 +2128,297 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             );
           })()}
 
+          {/* D&D & Standard Dice Studio (Papercraft Net / Plush Sewing Pillow / Crochet Amigurumi) */}
+          {(params.fittingType === "papercraft_dice" ||
+            params.fittingType === "sewing_dice_pillow" ||
+            params.fittingType === "crochet_dice") &&
+            (() => {
+              const isPaper = params.fittingType === "papercraft_dice";
+              const isPillow = params.fittingType === "sewing_dice_pillow";
+              const isCrochet = params.fittingType === "crochet_dice";
+              const unitFactor = u === "mm" ? 25.4 : 1;
+              const shapeSpec =
+                DICE_SHAPES.find((s) => s.id === params.diceShape) ?? DICE_SHAPES[DICE_SHAPES.length - 1];
+
+              const switchDiceCraftMode = (targetType: FittingType) => {
+                if (targetType === params.fittingType) return;
+                const defaultH =
+                  targetType === "sewing_dice_pillow"
+                    ? 12
+                    : targetType === "crochet_dice"
+                      ? 6.5
+                      : 3.5;
+                update({
+                  fittingType: targetType,
+                  height: Math.round(defaultH * unitFactor * 10) / 10,
+                  seamLockType:
+                    targetType === "papercraft_dice" ? "glue_tab" : "sewing_seam",
+                  seamAllowance:
+                    targetType === "sewing_dice_pillow"
+                      ? Math.round(0.5 * unitFactor * 100) / 100
+                      : targetType === "papercraft_dice"
+                        ? Math.round(0.35 * unitFactor * 100) / 100
+                        : 0,
+                  gaugeId:
+                    targetType === "papercraft_dice" ? "card_110lb" : "quilting_cotton",
+                  materialPreset:
+                    targetType === "crochet_dice"
+                      ? "yarn"
+                      : targetType === "sewing_dice_pillow"
+                        ? "cotton"
+                        : "cardstock",
+                });
+              };
+
+              return (
+                <div className="space-y-3.5">
+                  {/* Quick 3-Way Craft Mode Switcher */}
+                  <div className="space-y-1">
+                    <span className="block text-xs font-medium text-slate-600">
+                      Craft Format
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 rounded-md">
+                      {(
+                        [
+                          { id: "papercraft_dice" as const, label: "Papercraft" },
+                          { id: "sewing_dice_pillow" as const, label: "Sew Pillow" },
+                          { id: "crochet_dice" as const, label: "Crochet" },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => switchDiceCraftMode(mode.id)}
+                          className={`py-1.5 text-[11px] font-semibold rounded transition-colors ${
+                            params.fittingType === mode.id
+                              ? "bg-white text-[#1d4ed8] shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Polyhedral Die Shape Grid */}
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-slate-600">
+                      Die Shape (D&amp;D Set + Standard)
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {DICE_SHAPES.map((die) => {
+                        const active = params.diceShape === die.id;
+                        return (
+                          <button
+                            key={die.id}
+                            type="button"
+                            onClick={() => update({ diceShape: die.id as DiceShapeId })}
+                            className={`text-left px-2.5 py-2 rounded-md border transition-colors ${
+                              active
+                                ? "border-[#1d4ed8] bg-blue-50/70 text-slate-900"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="text-xs font-semibold leading-tight">
+                              {die.shortLabel}
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                              {die.faceCount} {die.facePolygon}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      {shapeSpec.description}
+                    </p>
+                  </div>
+
+                  {/* Finished Size */}
+                  <DimensionField
+                    label={
+                      isPillow
+                        ? "Finished Pillow Height"
+                        : isCrochet
+                          ? "Finished Crochet Die Height"
+                          : "Finished Die Height"
+                    }
+                    value={params.height}
+                    unit={u}
+                    min={
+                      isPillow
+                        ? u === "mm"
+                          ? 120
+                          : 5
+                        : isCrochet
+                          ? u === "mm"
+                            ? 65
+                            : 2.5
+                          : u === "mm"
+                            ? 30
+                            : 1.5
+                    }
+                    max={
+                      isPillow
+                        ? u === "mm"
+                          ? 610
+                          : 24
+                        : isCrochet
+                          ? u === "mm"
+                            ? 400
+                            : 16
+                          : u === "mm"
+                            ? 260
+                            : 10
+                    }
+                    step={u === "mm" ? 5 : 0.25}
+                    onChange={(v) => update({ height: v })}
+                  />
+
+                  {/* Crochet Yarn Weight & US/UK Terminology (only for Crochet Dice) */}
+                  {isCrochet && (
+                    <>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="crochet-dice-yarn"
+                          className="block text-xs font-medium text-slate-600"
+                        >
+                          Yarn Weight &amp; Hook Size
+                        </label>
+                        <select
+                          id="crochet-dice-yarn"
+                          value={params.crochetYarnWeight}
+                          onChange={(e) =>
+                            update({
+                              crochetYarnWeight: e.target.value as CrochetYarnWeight,
+                            })
+                          }
+                          className="w-full h-10 lg:h-8 px-2 text-base lg:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:border-[#1d4ed8]"
+                        >
+                          {CROCHET_YARN_WEIGHTS.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-xs font-medium text-slate-600">
+                          Stitch Terminology
+                        </span>
+                        <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-md">
+                          {(["US", "UK"] as CrochetTerminology[]).map((term) => (
+                            <button
+                              key={term}
+                              type="button"
+                              onClick={() => update({ crochetTerminology: term })}
+                              className={`py-1.5 text-xs font-semibold rounded transition-colors ${
+                                params.crochetTerminology === term
+                                  ? "bg-white text-[#1d4ed8] shadow-xs"
+                                  : "text-slate-600 hover:text-slate-900"
+                              }`}
+                            >
+                              {term} ({term === "US" ? "sc / inc / dec" : "dc / inc / dc2tog"})
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Colorway Swatches */}
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-slate-600">
+                      Color Palette
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {DICE_COLOR_THEMES.map((theme) => {
+                        const active = params.diceColorTheme === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() =>
+                              update({ diceColorTheme: theme.id as DiceColorThemeId })
+                            }
+                            className={`text-left px-2 py-1.5 rounded-md border transition-colors ${
+                              active
+                                ? "border-[#1d4ed8] bg-blue-50/60 text-slate-900"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex items-center gap-0.5 mb-1">
+                              <span
+                                className="h-2.5 flex-[2] rounded-l-xs border border-black/10"
+                                style={{ backgroundColor: theme.bodyHex }}
+                              />
+                              <span
+                                className="h-2.5 flex-1 border border-black/10"
+                                style={{ backgroundColor: theme.inkHex }}
+                              />
+                              <span
+                                className="h-2.5 flex-1 rounded-r-xs border border-black/10"
+                                style={{ backgroundColor: theme.pipingHex }}
+                              />
+                            </div>
+                            <div className="text-[10px] font-medium leading-tight truncate">
+                              {theme.label}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Surface Markings & Piping Toggles */}
+                  <div className="space-y-2 pt-0.5">
+                    <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={params.diceShowMarkings}
+                        onChange={(e) => update({ diceShowMarkings: e.target.checked })}
+                        className="rounded border-slate-300 text-[#1d4ed8] focus:ring-[#1d4ed8]"
+                      />
+                      <span>
+                        {params.diceShape === "d6_pips"
+                          ? "Include 1–6 Pip Markings"
+                          : "Include Engraved / Appliqué Numbers"}
+                      </span>
+                    </label>
+
+                    {!isPaper && (
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={params.dicePipingContrast}
+                          onChange={(e) =>
+                            update({ dicePipingContrast: e.target.checked })
+                          }
+                          className="rounded border-slate-300 text-[#1d4ed8] focus:ring-[#1d4ed8]"
+                        />
+                        <span>
+                          {isCrochet
+                            ? "Contrast Exterior Single-Crochet Ridges"
+                            : "Contrast Corded Piping Welt Seams"}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+
+                  {isCrochet && (
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Open <span className="font-semibold text-slate-700">Flat Pattern</span>{" "}
+                      for the full row-by-row crochet instructions, or{" "}
+                      <span className="font-semibold text-slate-700">Export Center</span> to
+                      download Markdown or Printable PDF.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
           {/* Papercraft Loft */}
           {params.fittingType === "papercraft_loft" && (
             <>
@@ -2011,7 +2469,8 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           )}
         </section>
 
-        {params.fittingType !== "crochet_character" && (
+        {params.fittingType !== "crochet_character" &&
+          params.fittingType !== "crochet_dice" && (
           <>
         <hr className="border-slate-100" />
 
@@ -2160,6 +2619,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
           {params.fittingType !== "rect_taper" &&
             params.fittingType !== "papercraft_loft" &&
+            params.fittingType !== "papercraft_dice" &&
             params.fittingType !== "imported_mesh" &&
             !params.fittingType.startsWith("sewing_") && (
               <DimensionField

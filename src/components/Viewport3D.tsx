@@ -416,8 +416,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
       applyBackdropStyle(isFinishedActive);
 
-      // Build or reuse realistic finished-product 3D showcase for clothing & Futurama figures
-      const showcaseKey = `${fit.title}|${fit.params.fittingType}|${materialPresetRef.current}|${fit.params.babyShoeStyle}|${fit.params.babyShoeSize}|${fit.params.babyHatStyle}|${fit.params.babyHatSize}|${fit.params.includeChinTies}|${fit.params.quiltDesign}|${fit.params.quiltPalette}|${fit.params.quiltBorderStyle}|${fit.params.quiltBorderCorner}|${fit.params.quiltCols}|${fit.params.quiltRows}|${fit.params.quiltBlockSize}|${fit.params.quiltSashingWidth}|${fit.params.quiltInnerBorderWidth}|${fit.params.quiltOuterBorderWidth}|${fit.params.quiltAlternateBlocks}|${fit.params.crochetCharacter}|${fit.params.crochetIncludeAccessories}|${fit.params.height}|${fit.params.inletWidth}|${fit.params.inletDepth}|${fit.params.inletDiameter}|${fit.params.eaveOverhang}|${fit.params.papercraftSides}|${fit.params.unit}`;
+      // Build or reuse realistic finished-product 3D showcase for clothing, Futurama figures & dice
+      const showcaseKey = `${fit.title}|${fit.params.fittingType}|${materialPresetRef.current}|${fit.params.babyShoeStyle}|${fit.params.babyShoeSize}|${fit.params.babyHatStyle}|${fit.params.babyHatSize}|${fit.params.includeChinTies}|${fit.params.quiltDesign}|${fit.params.quiltPalette}|${fit.params.quiltBorderStyle}|${fit.params.quiltBorderCorner}|${fit.params.quiltCols}|${fit.params.quiltRows}|${fit.params.quiltBlockSize}|${fit.params.quiltSashingWidth}|${fit.params.quiltInnerBorderWidth}|${fit.params.quiltOuterBorderWidth}|${fit.params.quiltAlternateBlocks}|${fit.params.crochetCharacter}|${fit.params.crochetIncludeAccessories}|${fit.params.diceShape}|${fit.params.diceColorTheme}|${fit.params.diceShowMarkings}|${fit.params.dicePipingContrast}|${fit.params.height}|${fit.params.inletWidth}|${fit.params.inletDepth}|${fit.params.inletDiameter}|${fit.params.eaveOverhang}|${fit.params.papercraftSides}|${fit.params.unit}`;
 
       if (isFinishedActive) {
         if (forceShowcase || activeShowcaseKey !== showcaseKey) {
@@ -457,7 +457,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       fittingGroup.visible = true;
       clearGroup(fittingGroup);
 
-      const isCrochet = fit.params.fittingType === "crochet_character";
+      const isCrochet =
+        fit.params.fittingType === "crochet_character" ||
+        fit.params.fittingType === "crochet_dice";
       const isPlushCrochet = isCrochet && unfoldT < 0.25;
       const hideDraftingOverlay = isPlushCrochet || isFinishedActive;
       const uvScale = isCrochet ? 0.16 : 0.08;
@@ -1155,6 +1157,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     fitting.params.babyHatStyle,
     fitting.params.quiltSizePreset,
     fitting.params.crochetCharacter,
+    fitting.params.diceShape,
   ]);
 
   // React to material or motion guide ghost mode updates

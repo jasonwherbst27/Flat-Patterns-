@@ -5,6 +5,8 @@ import {
   BabyShoeStyle,
   CrochetCharacterId,
   CrochetYarnWeight,
+  DiceColorThemeId,
+  DiceShapeId,
   FacadeStyle,
   FittingParams,
   FittingType,
@@ -251,15 +253,26 @@ export const QUILT_SIZE_PRESETS: QuiltSizePresetSpec[] = [
   { id: "king", label: "King Bed (~104 × 104 in)", cols: 6, rows: 6, blockSizeIn: 14, sashingIn: 2, innerBorderIn: 2, outerBorderIn: 6 },
 ];
 
-export const QUILT_DESIGNS: Array<{ id: QuiltDesign; label: string; description: string }> = [
-  { id: "nine_patch", label: "Classic Nine-Patch", description: "3×3 alternating checkerboard squares with balanced symmetry" },
-  { id: "pinwheel", label: "Spinning Pinwheel", description: "8 directional half-square triangles radiating from center" },
-  { id: "flying_geese", label: "Flying Geese Flock", description: "Stacked directional geese triangles in alternating columns" },
-  { id: "ohio_star", label: "Ohio Star", description: "Center square framed by quarter-square hourglass star points" },
-  { id: "log_cabin", label: "Traditional Log Cabin", description: "Light & dark spiral strips wrapping a warm hearth center" },
-  { id: "sawtooth_star", label: "Sawtooth Star", description: "8-pointed crisp star built from flying-geese units & corners" },
-  { id: "churn_dash", label: "Churn Dash", description: "Heritage center square, rail bars & corner half-square triangles" },
-  { id: "chevron_hst", label: "Modern Chevron / Zigzag", description: "Bold graphic zigzag bands pieced from half-square triangles" },
+export const QUILT_DESIGNS: Array<{
+  id: QuiltDesign;
+  label: string;
+  description: string;
+  group: "Traditional & Modern" | "Sacred Geometry";
+}> = [
+  { id: "nine_patch", label: "Classic Nine-Patch", description: "3×3 alternating checkerboard squares with balanced symmetry", group: "Traditional & Modern" },
+  { id: "pinwheel", label: "Spinning Pinwheel", description: "8 directional half-square triangles radiating from center", group: "Traditional & Modern" },
+  { id: "flying_geese", label: "Flying Geese Flock", description: "Stacked directional geese triangles in alternating columns", group: "Traditional & Modern" },
+  { id: "ohio_star", label: "Ohio Star", description: "Center square framed by quarter-square hourglass star points", group: "Traditional & Modern" },
+  { id: "log_cabin", label: "Traditional Log Cabin", description: "Light & dark spiral strips wrapping a warm hearth center", group: "Traditional & Modern" },
+  { id: "sawtooth_star", label: "Sawtooth Star", description: "8-pointed crisp star built from flying-geese units & corners", group: "Traditional & Modern" },
+  { id: "churn_dash", label: "Churn Dash", description: "Heritage center square, rail bars & corner half-square triangles", group: "Traditional & Modern" },
+  { id: "chevron_hst", label: "Modern Chevron / Zigzag", description: "Bold graphic zigzag bands pieced from half-square triangles", group: "Traditional & Modern" },
+  { id: "flower_of_life", label: "Flower of Life Rosette", description: "6-petal interlocking sacred seed rosette framed in a golden hexagram lattice", group: "Sacred Geometry" },
+  { id: "metatrons_cube", label: "Metatron's Cube", description: "Inscribed hexagram and isometric 3D center cube inside a hexagonal starburst", group: "Sacred Geometry" },
+  { id: "sri_yantra", label: "Sri Yantra Mandala", description: "Concentric interlocking upward & downward sacred triangles with 8-petal lotus frame", group: "Sacred Geometry" },
+  { id: "vesica_mandala", label: "Vesica Piscis Compass", description: "8-fold gothic rose & overlapping vesica lenses with radiating solstice rays", group: "Sacred Geometry" },
+  { id: "golden_spiral", label: "Golden Ratio Spiral (φ)", description: "Fibonacci nested harmonic squares pieced into a sweeping golden-ratio spiral", group: "Sacred Geometry" },
+  { id: "merkaba_star", label: "Merkaba 3D Star Tetrahedron", description: "Luminous isometric 3D interlocking tetrahedra with faceted light-to-shadow shading", group: "Sacred Geometry" },
 ];
 
 export const QUILT_BORDER_STYLES: Array<{ id: QuiltBorderStyle; label: string; description: string }> = [
@@ -350,6 +363,177 @@ export const QUILT_PALETTES: QuiltPaletteSpec[] = [
     sashing: "#e5e1d8",
     innerBorder: "#b89f82",
     outerBorder: "#2f3742",
+  },
+  {
+    id: "celestial_gold",
+    label: "Celestial Midnight & Burnished Gold",
+    primary: "#1e2e52",
+    secondary: "#3e5c8a",
+    accent: "#d9a94e",
+    background: "#f7f2e7",
+    sashing: "#e6dcc8",
+    innerBorder: "#d9a94e",
+    outerBorder: "#141f38",
+  },
+  {
+    id: "lotus_amethyst",
+    label: "Sacred Lotus Amethyst & Rose Gold",
+    primary: "#4e336b",
+    secondary: "#946b9e",
+    accent: "#d89c6a",
+    background: "#faf5f2",
+    sashing: "#ece1df",
+    innerBorder: "#d89c6a",
+    outerBorder: "#34204a",
+  },
+];
+
+// ============================================================================
+// D&D POLYHEDRAL & STANDARD DICE SHAPES AND COLOR PALETTES
+// ============================================================================
+
+export interface DiceShapeSpec {
+  id: DiceShapeId;
+  shortLabel: string;
+  label: string;
+  geometryName: string;
+  faceCount: number;
+  facePolygon: string;
+  description: string;
+}
+
+export const DICE_SHAPES: DiceShapeSpec[] = [
+  {
+    id: "d4",
+    shortLabel: "D4",
+    label: "D4 · Tetrahedron",
+    geometryName: "Regular Tetrahedron",
+    faceCount: 4,
+    facePolygon: "Equilateral Triangles",
+    description: "4-sided pyramid die numbered 1–4 on each triangular face",
+  },
+  {
+    id: "d6_pips",
+    shortLabel: "D6 (Pips)",
+    label: "D6 · Standard Pip Die",
+    geometryName: "Cube (Standard Board Game)",
+    faceCount: 6,
+    facePolygon: "Squares",
+    description: "Classic board-game cube with traditional 1–6 dot pips (opposites sum to 7)",
+  },
+  {
+    id: "d6_num",
+    shortLabel: "D6 (1–6)",
+    label: "D6 · Numbered RPG Cube",
+    geometryName: "Cube (Numbered RPG)",
+    faceCount: 6,
+    facePolygon: "Squares",
+    description: "6-sided cube die with bold engraved numerals 1–6",
+  },
+  {
+    id: "d8",
+    shortLabel: "D8",
+    label: "D8 · Octahedron",
+    geometryName: "Regular Octahedron",
+    faceCount: 8,
+    facePolygon: "Equilateral Triangles",
+    description: "8-sided diamond polyhedron numbered 1–8 (opposites sum to 9)",
+  },
+  {
+    id: "d10",
+    shortLabel: "D10",
+    label: "D10 · Pentagonal Trapezohedron",
+    geometryName: "Pentagonal Trapezohedron",
+    faceCount: 10,
+    facePolygon: "Planar Kites",
+    description: "10-sided RPG kite polyhedron numbered 0–9",
+  },
+  {
+    id: "d100",
+    shortLabel: "D100 / D%",
+    label: "D100 · Percentile Die",
+    geometryName: "Pentagonal Trapezohedron (Tens)",
+    faceCount: 10,
+    facePolygon: "Planar Kites",
+    description: "10-sided percentile die numbered 00–90 in increments of 10",
+  },
+  {
+    id: "d12",
+    shortLabel: "D12",
+    label: "D12 · Dodecahedron",
+    geometryName: "Regular Dodecahedron",
+    faceCount: 12,
+    facePolygon: "Regular Pentagons",
+    description: "12-sided pentagonal polyhedron numbered 1–12 (opposites sum to 13)",
+  },
+  {
+    id: "d20",
+    shortLabel: "D20",
+    label: "D20 · Icosahedron",
+    geometryName: "Regular Icosahedron",
+    faceCount: 20,
+    facePolygon: "Equilateral Triangles",
+    description: "Classic 20-sided D&D icosahedron numbered 1–20 (opposites sum to 21)",
+  },
+];
+
+export interface DiceColorThemeSpec {
+  id: DiceColorThemeId;
+  label: string;
+  bodyHex: string;
+  inkHex: string;
+  pipingHex: string;
+  appliqueBgHex: string;
+}
+
+export const DICE_COLOR_THEMES: DiceColorThemeSpec[] = [
+  {
+    id: "arcane_indigo",
+    label: "Arcane Indigo & Gold",
+    bodyHex: "#273b69",
+    inkHex: "#f3cf7a",
+    pipingHex: "#d9a94e",
+    appliqueBgHex: "#1c2b4f",
+  },
+  {
+    id: "ivory_classic",
+    label: "Classic Ivory & Obsidian",
+    bodyHex: "#f4efe4",
+    inkHex: "#1e2430",
+    pipingHex: "#b84a39",
+    appliqueBgHex: "#e8e0cf",
+  },
+  {
+    id: "dragon_crimson",
+    label: "Dragon Crimson & Brass",
+    bodyHex: "#8d242d",
+    inkHex: "#f4d78b",
+    pipingHex: "#d49a42",
+    appliqueBgHex: "#6f1a22",
+  },
+  {
+    id: "forest_emerald",
+    label: "Ranger Emerald & Cream",
+    bodyHex: "#265947",
+    inkHex: "#f5eedc",
+    pipingHex: "#c99b4f",
+    appliqueBgHex: "#1d4537",
+  },
+  {
+    id: "royal_amethyst",
+    label: "Feywild Amethyst & Silver",
+    bodyHex: "#553875",
+    inkHex: "#edeef7",
+    pipingHex: "#c4b2de",
+    appliqueBgHex: "#412a5c",
+  },
+  {
+    id: "nursery_pastel",
+    label: "Cozy Sage & Warm Cream",
+    bodyHex: "#7b9a8d",
+    inkHex: "#fbf7ef",
+    pipingHex: "#d98d6c",
+    appliqueBgHex: "#678578",
   },
 ];
 
@@ -605,6 +789,10 @@ export const DEFAULT_FITTING_PARAMS: FittingParams = {
     { y: 6.8, radiusX: 4.2, radiusZ: 4.2, twistDeg: 0 },
     { y: 9.8, radiusX: 2.2, radiusZ: 2.2, twistDeg: 22.5 },
   ],
+  diceShape: "d20",
+  diceColorTheme: "arcane_indigo",
+  diceShowMarkings: true,
+  dicePipingContrast: true,
   importedMesh: null,
 };
 
@@ -1001,6 +1189,24 @@ export const FITTING_CATALOG: FittingCatalogItem[] = [
     },
   },
   {
+    type: "sewing_dice_pillow",
+    label: "D&D & Standard Dice Pillows (D4–D20)",
+    shortLabel: "Dice Pillow",
+    category: "Sewing & Quilting",
+    method: "Apparel Drafting",
+    defaults: {
+      diceShape: "d20",
+      diceColorTheme: "arcane_indigo",
+      diceShowMarkings: true,
+      dicePipingContrast: true,
+      height: 12,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0.5,
+      gaugeId: "quilting_cotton",
+      materialPreset: "cotton",
+    },
+  },
+  {
     type: "crochet_character",
     label: "Futurama Cast Amigurumi (9 Characters)",
     shortLabel: "Futurama Crochet",
@@ -1016,6 +1222,44 @@ export const FITTING_CATALOG: FittingCatalogItem[] = [
       seamAllowance: 0,
       gaugeId: "quilting_cotton",
       materialPreset: "yarn",
+    },
+  },
+  {
+    type: "crochet_dice",
+    label: "D&D & Standard Dice Amigurumi (D4–D20)",
+    shortLabel: "Crochet Dice",
+    category: "Crochet Characters",
+    method: "Amigurumi Rounds",
+    defaults: {
+      diceShape: "d20",
+      diceColorTheme: "arcane_indigo",
+      diceShowMarkings: true,
+      dicePipingContrast: true,
+      crochetYarnWeight: "worsted",
+      crochetTerminology: "US",
+      height: 6.5,
+      seamLockType: "sewing_seam",
+      seamAllowance: 0,
+      gaugeId: "quilting_cotton",
+      materialPreset: "yarn",
+    },
+  },
+  {
+    type: "papercraft_dice",
+    label: "D&D & Standard Dice Nets (D4–D20)",
+    shortLabel: "RPG Dice Net",
+    category: "Papercraft & Polyhedra",
+    method: "Dihedral Unfolding",
+    defaults: {
+      diceShape: "d20",
+      diceColorTheme: "ivory_classic",
+      diceShowMarkings: true,
+      dicePipingContrast: true,
+      height: 3.5,
+      seamLockType: "glue_tab",
+      seamAllowance: 0.35,
+      gaugeId: "card_110lb",
+      materialPreset: "cardstock",
     },
   },
   {
@@ -1128,13 +1372,13 @@ export const PAPERCRAFT_STARTERS: PapercraftStarter[] = [
 ];
 
 export const DICTATION_EXAMPLES = [
+  "D20 dice plush pillow 14 inches tall with half inch seam allowance",
+  "Standard pip D6 papercraft die 3 inches tall in classic ivory",
+  "D12 dodecahedron throw pillow 12 inches in dragon crimson",
   "Crochet Bender from Futurama 10 inches tall in worsted weight yarn",
-  "Crochet Dr. Zoidberg 9 inches tall in DK yarn with UK crochet terms",
-  "Crochet Lord Nibbler 7 inches tall in super bulky plush yarn",
   "Toddler size 6 soft-sole leather moccasin shoe with 3/8 inch seam allowance",
   "Baby crib Ohio Star quilt 3 by 4 blocks with 1.5 inch sashing and mitered piano-key border",
   "Square-to-round transition, 14 by 10 inches to 8 inch round, 12 inches tall with 2 inch X offset",
-  "28mm medieval timber cottage, 6 by 4 inches with 9:12 pitched lift-off roof and 1 inch floor grid",
 ];
 
 /**

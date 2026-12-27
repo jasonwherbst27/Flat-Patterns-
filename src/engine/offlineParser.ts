@@ -5,6 +5,8 @@ import {
   BabyShoeStyle,
   CrochetCharacterId,
   CrochetYarnWeight,
+  DiceColorThemeId,
+  DiceShapeId,
   FacadeStyle,
   FittingParams,
   FittingType,
@@ -118,11 +120,28 @@ export function parseOfflineCommand(
     }
   }
 
+  // 2b. Detect D&D / Standard Dice (Papercraft, Sewing Pillow, or Crochet)
+  const diceMatch = lower.match(
+    /\b(d4|d6|d8|d100|d%|d10|d12|d20|dice|die|tetrahedron|octahedron|dodecahedron|icosahedron|trapezohedron|percentile)\b/
+  );
+  if (!detectedType && diceMatch) {
+    if (/\b(crochet|amigurumi|yarn)\b/.test(lower)) {
+      detectedType = "crochet_dice";
+      notes.push("Crochet Dice");
+    } else if (/\b(pillow|plush|sew|sewing|fabric|cushion)\b/.test(lower)) {
+      detectedType = "sewing_dice_pillow";
+      notes.push("Dice Pillow");
+    } else {
+      detectedType = "papercraft_dice";
+      notes.push("Papercraft Dice");
+    }
+  }
+
   // 3. Detect other fitting / craft families if not matched above
   if (!detectedType) {
     const typeRules: Array<[RegExp, FittingType, string]> = [
       [/\b(crochet|amigurumi|plush|futurama)\b/, "crochet_character", "Crochet Character"],
-      [/\b(quilt|patchwork|sawtooth|pinwheel|ohio star|log cabin|churn dash|flying geese|nine patch|chevron)\b/, "sewing_quilt", "Quilt Pattern"],
+      [/\b(quilt|patchwork|sawtooth|pinwheel|ohio star|log cabin|churn dash|flying geese|nine patch|chevron|sacred geometry|flower of life|metatron|sri yantra|vesica|golden ratio|golden spiral|fibonacci|merkaba)\b/, "sewing_quilt", "Quilt Pattern"],
       [/\b(baby shoe|toddler shoe|moccasin|mary jane|bootie|oxford|shoe)\b/, "sewing_baby_shoe", "Baby/Toddler Shoe"],
       [/\b(baby hat|toddler hat|sun hat|beanie|bonnet|pixie|earflap|pilot hat|hat)\b/, "sewing_baby_hat", "Baby/Toddler Hat"],
       [/\b(cottage|house|tavern|cabin)\b/, "tabletop_cottage", "Tabletop Cottage"],
@@ -221,6 +240,46 @@ export function parseOfflineCommand(
     }
   }
 
+  // 5b. Dice shape & colorway detection
+  const diceShapeMap: Array<[RegExp, DiceShapeId, string]> = [
+    [/\b(d4|tetrahedron)\b/, "d4", "D4"],
+    [/\b(d100|d%|percentile)\b/, "d100", "D100"],
+    [/\b(d10|trapezohedron)\b/, "d10", "D10"],
+    [/\b(d12|dodecahedron)\b/, "d12", "D12"],
+    [/\b(d20|icosahedron)\b/, "d20", "D20"],
+    [/\b(d8|octahedron)\b/, "d8", "D8"],
+    [/\b(pip|pips|standard die|regular die|regular dice|board game)\b/, "d6_pips", "D6 (Pips)"],
+    [/\bd6\b/, /\b(num|number|numbered|rpg)\b/.test(lower) ? "d6_num" : "d6_pips", "D6"],
+  ];
+  for (const [rx, ds, label] of diceShapeMap) {
+    if (rx.test(lower)) {
+      patch.diceShape = ds;
+      notes.push(label);
+      break;
+    }
+  }
+
+  const diceThemeMap: Array<[RegExp, DiceColorThemeId]> = [
+    [/\b(ivory|white|classic)\b/, "ivory_classic"],
+    [/\b(indigo|blue|arcane)\b/, "arcane_indigo"],
+    [/\b(crimson|red|dragon)\b/, "dragon_crimson"],
+    [/\b(emerald|green|forest|ranger)\b/, "forest_emerald"],
+    [/\b(amethyst|purple|violet|feywild)\b/, "royal_amethyst"],
+    [/\b(sage|pastel|nursery)\b/, "nursery_pastel"],
+  ];
+  if (
+    detectedType === "papercraft_dice" ||
+    detectedType === "sewing_dice_pillow" ||
+    detectedType === "crochet_dice"
+  ) {
+    for (const [rx, dt] of diceThemeMap) {
+      if (rx.test(lower)) {
+        patch.diceColorTheme = dt;
+        break;
+      }
+    }
+  }
+
   // 6. Quilt options (design, border, size, palette)
   const quiltDesignMap: Array<[RegExp, QuiltDesign]> = [
     [/\bnine\s*patch\b/, "nine_patch"],
@@ -231,6 +290,13 @@ export function parseOfflineCommand(
     [/\bsawtooth\s*star\b/, "sawtooth_star"],
     [/\bchurn\s*dash\b/, "churn_dash"],
     [/\bchevron\b/, "chevron_hst"],
+    [/\bflower\s*of\s*life\b/, "flower_of_life"],
+    [/\bmetatron/, "metatrons_cube"],
+    [/\bsri\s*yantra|yantra\b/, "sri_yantra"],
+    [/\bvesica|mandala\b/, "vesica_mandala"],
+    [/\bgolden\s*(ratio|spiral)|fibonacci\b/, "golden_spiral"],
+    [/\bmerkaba|star\s*tetrahedron\b/, "merkaba_star"],
+    [/\bsacred\s*geometry\b/, "flower_of_life"],
   ];
   for (const [rx, qd] of quiltDesignMap) {
     if (rx.test(lower)) patch.quiltDesign = qd;
@@ -265,6 +331,8 @@ export function parseOfflineCommand(
   }
 
   const quiltPaletteMap: Array<[RegExp, QuiltPaletteId]> = [
+    [/\bcelestial|midnight|gold\b/, "celestial_gold"],
+    [/\blotus|amethyst|purple\b/, "lotus_amethyst"],
     [/\bindigo|blue\b/, "heirloom_indigo"],
     [/\bsage|meadow|green\b/, "meadow_sage"],
     [/\bpastel|nursery\b/, "nursery_pastel"],
@@ -305,16 +373,47 @@ export function parseOfflineCommand(
   }
 
   // 8. Parse numeric dimensions: e.g. "12x10", "8 round", "14 tall", "6 gore", "90 deg", "6:12 pitch"
+  const isQuiltCmd =
+    detectedType === "sewing_quilt" ||
+    /\b(col|cols|column|columns|row|rows|block|blocks)\b/.test(lower);
   const dimPairs = [...lower.matchAll(/(\d+(?:\.\d+)?)\s*(?:x|by|×)\s*(\d+(?:\.\d+)?)/g)];
-  if (dimPairs.length >= 1) {
-    patch.inletWidth = parseFloat(dimPairs[0][1]);
-    patch.inletDepth = parseFloat(dimPairs[0][2]);
-    notes.push(`${dimPairs[0][1]}×${dimPairs[0][2]}`);
-  }
-  if (dimPairs.length >= 2) {
-    patch.outletWidth = parseFloat(dimPairs[1][1]);
-    patch.outletDepth = parseFloat(dimPairs[1][2]);
-    notes.push(`to ${dimPairs[1][1]}×${dimPairs[1][2]}`);
+  if (isQuiltCmd) {
+    if (dimPairs.length >= 1) {
+      const c = Math.max(1, Math.min(12, Math.round(parseFloat(dimPairs[0][1]))));
+      const r = Math.max(1, Math.min(12, Math.round(parseFloat(dimPairs[0][2]))));
+      patch.quiltCols = c;
+      patch.quiltRows = r;
+      notes.push(`${c}×${r} blocks`);
+    }
+    const colMatch = lower.match(/(\d+)\s*(?:col|cols|column|columns)\b/);
+    if (colMatch) {
+      patch.quiltCols = Math.max(1, Math.min(12, parseInt(colMatch[1], 10)));
+      notes.push(`${patch.quiltCols} cols`);
+    }
+    const rowMatch = lower.match(/(\d+)\s*(?:row|rows)\b/);
+    if (rowMatch) {
+      patch.quiltRows = Math.max(1, Math.min(12, parseInt(rowMatch[1], 10)));
+      notes.push(`${patch.quiltRows} rows`);
+    }
+    const blkSizeMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:in|inch|inches|mm|")?\s*(?:block|blocks|sq|square)\b/);
+    if (blkSizeMatch) {
+      const sz = parseFloat(blkSizeMatch[1]);
+      if (sz >= 2) {
+        patch.quiltBlockSize = sz;
+        notes.push(`${sz} block size`);
+      }
+    }
+  } else {
+    if (dimPairs.length >= 1) {
+      patch.inletWidth = parseFloat(dimPairs[0][1]);
+      patch.inletDepth = parseFloat(dimPairs[0][2]);
+      notes.push(`${dimPairs[0][1]}×${dimPairs[0][2]}`);
+    }
+    if (dimPairs.length >= 2) {
+      patch.outletWidth = parseFloat(dimPairs[1][1]);
+      patch.outletDepth = parseFloat(dimPairs[1][2]);
+      notes.push(`to ${dimPairs[1][1]}×${dimPairs[1][2]}`);
+    }
   }
 
   const roundMatch = lower.match(/(?:to\s*)?(\d+(?:\.\d+)?)\s*(?:in|inch|inches|mm|")?\s*(?:round|dia|diameter|pipe)\b/);

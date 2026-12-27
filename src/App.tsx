@@ -81,8 +81,11 @@ export default function App() {
       } else if (next.fittingType === "sewing_baby_hat") {
         setPaperSize("fabric_half_yard_44");
         setLandscape(true);
-      } else if (next.fittingType === "sewing_quilt") {
+      } else if (next.fittingType === "sewing_quilt" || next.fittingType === "sewing_dice_pillow") {
         setPaperSize("fabric_yard_44");
+        setLandscape(true);
+      } else if (next.fittingType === "papercraft_dice") {
+        setPaperSize("letter");
         setLandscape(true);
       } else if (paperSize.startsWith("fabric_")) {
         setPaperSize("arch_d");
@@ -233,6 +236,7 @@ export default function App() {
             onDeletePreset={handleDeletePreset}
             onLoadPreset={handleLoadPreset}
             onImportPresets={handleImportPresets}
+            quiltColorSummary={builtFitting.quiltColorSummary}
           />
         )}
 

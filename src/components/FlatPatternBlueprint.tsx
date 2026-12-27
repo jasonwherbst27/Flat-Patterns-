@@ -1145,64 +1145,139 @@ export const FlatPatternBlueprint: React.FC<FlatPatternBlueprintProps> = ({
               </div>
             </div>
 
-            {/* Gauge & K-Factor Bend Deduction Schedule */}
-            <div className="space-y-2.5">
-              <div>
-                <h4 className="text-xs font-semibold text-slate-900">
-                  Gauge &amp; Bend Deduction Schedule
-                </h4>
-                <p className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
-                  {gaugeSpec.label.split(" (")[0]} · t={fitting.materialThickness.toFixed(3)} {unit} ·
-                  K={fitting.params.kFactor.toFixed(2)} · R={fitting.params.bendRadius.toFixed(3)}{" "}
-                  {unit}
-                </p>
-              </div>
+            {/* Quilt Fabric Piece Count by Color OR Gauge & K-Factor Bend Deduction Schedule */}
+            {fitting.quiltColorSummary ? (
+              <div className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold text-slate-900">
+                      Piece Count by Fabric Color
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {fitting.quiltColorSummary.paletteLabel}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-[#1d4ed8] tabular-nums shrink-0">
+                    {fitting.quiltColorSummary.totalPieces} pcs
+                  </span>
+                </div>
 
-              {fitting.bendSchedule.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  Smooth rolled fitting — no sharp press-brake bends required.
-                </p>
-              ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-[11px] text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                       <tr>
-                        <th className="py-1.5 px-2 font-medium">Angle</th>
-                        <th className="py-1.5 px-2 font-medium">Qty</th>
-                        <th className="py-1.5 px-2 font-medium text-right">BA ({unit})</th>
-                        <th className="py-1.5 px-2 font-medium text-right">BD ({unit})</th>
+                        <th className="py-1.5 px-2 font-medium">Fabric Color</th>
+                        <th className="py-1.5 px-2 font-medium text-right">Pieces</th>
+                        <th className="py-1.5 px-2 font-medium text-right">Est. 42&quot;</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                      {fitting.bendSchedule.slice(0, 8).map((row, idx) => (
-                        <tr key={idx}>
-                          <td className="py-1.5 px-2 text-slate-800">
-                            {row.angleDeg}°{" "}
-                            <span className="font-sans text-[10px] text-slate-400">
-                              {row.direction.startsWith("Up") ? "Up" : "Dn"}
-                            </span>
+                    <tbody className="divide-y divide-slate-100">
+                      {fitting.quiltColorSummary.entries.map((entry) => (
+                        <tr key={entry.hex}>
+                          <td className="py-1.5 px-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-3.5 h-3.5 rounded-xs border border-black/15 shrink-0"
+                                style={{ backgroundColor: entry.hex }}
+                              />
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-800 leading-tight">
+                                  {entry.roleLabel}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {entry.blockCount > 0 && `${entry.blockCount} block`}
+                                  {entry.blockCount > 0 && entry.sashingAndBorderCount > 0 && " · "}
+                                  {entry.sashingAndBorderCount > 0 &&
+                                    `${entry.sashingAndBorderCount} border/sash`}
+                                </div>
+                              </div>
+                            </div>
                           </td>
-                          <td className="py-1.5 px-2 text-slate-600">×{row.bendCount}</td>
-                          <td className="py-1.5 px-2 text-right text-slate-700">
-                            {row.bendAllowance.toFixed(3)}
+                          <td className="py-1.5 px-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                            {entry.pieceCount}
                           </td>
-                          <td className="py-1.5 px-2 text-right font-semibold text-[#c2410c]">
-                            −{row.bendDeduction.toFixed(3)}
+                          <td className="py-1.5 px-2 text-right font-mono text-slate-600 tabular-nums">
+                            {entry.estYards42Wof.toFixed(2)} yd
                           </td>
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot className="bg-slate-50 border-t border-slate-200 font-semibold">
+                      <tr>
+                        <td className="py-1.5 px-2 text-slate-800">Total Quilt Top</td>
+                        <td className="py-1.5 px-2 text-right font-mono text-[#1d4ed8] tabular-nums">
+                          {fitting.quiltColorSummary.totalPieces}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-mono text-slate-700 tabular-nums">
+                          {fitting.quiltColorSummary.entries
+                            .reduce((s, e) => s + e.estYards42Wof, 0)
+                            .toFixed(2)}{" "}
+                          yd
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
-              )}
-
-              <div className="flex justify-between text-xs pt-1">
-                <span className="text-slate-500">Cumulative Bend Deduction</span>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  −{fitting.totalBendDeduction.toFixed(3)} {unit}
-                </span>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-900">
+                    Gauge &amp; Bend Deduction Schedule
+                  </h4>
+                  <p className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                    {gaugeSpec.label.split(" (")[0]} · t={fitting.materialThickness.toFixed(3)} {unit} ·
+                    K={fitting.params.kFactor.toFixed(2)} · R={fitting.params.bendRadius.toFixed(3)}{" "}
+                    {unit}
+                  </p>
+                </div>
+
+                {fitting.bendSchedule.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Smooth rolled fitting — no sharp press-brake bends required.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-[11px] text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                          <th className="py-1.5 px-2 font-medium">Angle</th>
+                          <th className="py-1.5 px-2 font-medium">Qty</th>
+                          <th className="py-1.5 px-2 font-medium text-right">BA ({unit})</th>
+                          <th className="py-1.5 px-2 font-medium text-right">BD ({unit})</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                        {fitting.bendSchedule.slice(0, 8).map((row, idx) => (
+                          <tr key={idx}>
+                            <td className="py-1.5 px-2 text-slate-800">
+                              {row.angleDeg}°{" "}
+                              <span className="font-sans text-[10px] text-slate-400">
+                                {row.direction.startsWith("Up") ? "Up" : "Dn"}
+                              </span>
+                            </td>
+                            <td className="py-1.5 px-2 text-slate-600">×{row.bendCount}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-700">
+                              {row.bendAllowance.toFixed(3)}
+                            </td>
+                            <td className="py-1.5 px-2 text-right font-semibold text-[#c2410c]">
+                              −{row.bendDeduction.toFixed(3)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-xs pt-1">
+                  <span className="text-slate-500">Cumulative Bend Deduction</span>
+                  <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                    −{fitting.totalBendDeduction.toFixed(3)} {unit}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Part Cut-List */}
             <div className="space-y-2">

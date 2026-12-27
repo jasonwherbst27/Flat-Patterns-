@@ -10,6 +10,7 @@ import {
   createWoodStandTexture,
 } from "./materials";
 import { buildFinishedFuturamaFigure } from "./futuramaShowcaseBuilder";
+import { buildFinishedDiceModel } from "./diceShowcaseBuilder";
 
 export interface FinishedProductResult {
   group: THREE.Group;
@@ -1929,6 +1930,13 @@ export function buildFinishedProductGroup(
   }
   if (type === "sewing_quilt") {
     return buildFinishedQuilt(fitting, materialPreset, maxAnisotropy, isSoftwareGl);
+  }
+  if (
+    type === "sewing_dice_pillow" ||
+    type === "papercraft_dice" ||
+    type === "crochet_dice"
+  ) {
+    return buildFinishedDiceModel(fitting, materialPreset, maxAnisotropy, isSoftwareGl);
   }
   if (type === "crochet_character") {
     return buildFinishedFuturamaFigure(fitting, materialPreset, maxAnisotropy, isSoftwareGl);

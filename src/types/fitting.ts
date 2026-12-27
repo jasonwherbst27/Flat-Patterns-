@@ -19,7 +19,10 @@ export type FittingType =
   | "sewing_baby_shoe"
   | "sewing_baby_hat"
   | "sewing_quilt"
+  | "sewing_dice_pillow"
   | "crochet_character"
+  | "crochet_dice"
+  | "papercraft_dice"
   | "papercraft_loft"
   | "imported_mesh";
 
@@ -63,7 +66,13 @@ export type QuiltDesign =
   | "log_cabin"
   | "sawtooth_star"
   | "churn_dash"
-  | "chevron_hst";
+  | "chevron_hst"
+  | "flower_of_life"
+  | "metatrons_cube"
+  | "sri_yantra"
+  | "vesica_mandala"
+  | "golden_spiral"
+  | "merkaba_star";
 
 export type QuiltBorderStyle =
   | "none"
@@ -82,7 +91,9 @@ export type QuiltPaletteId =
   | "nursery_pastel"
   | "modern_bauhaus"
   | "autumn_spice"
-  | "monochrome_linen";
+  | "monochrome_linen"
+  | "celestial_gold"
+  | "lotus_amethyst";
 
 export type CrochetCharacterId =
   | "fry"
@@ -98,6 +109,24 @@ export type CrochetCharacterId =
 export type CrochetYarnWeight = "sport" | "dk" | "worsted" | "bulky" | "super_bulky";
 
 export type CrochetTerminology = "US" | "UK";
+
+export type DiceShapeId =
+  | "d4"
+  | "d6_pips"
+  | "d6_num"
+  | "d8"
+  | "d10"
+  | "d100"
+  | "d12"
+  | "d20";
+
+export type DiceColorThemeId =
+  | "arcane_indigo"
+  | "ivory_classic"
+  | "dragon_crimson"
+  | "forest_emerald"
+  | "royal_amethyst"
+  | "nursery_pastel";
 
 export type MaterialPreset =
   | "galvanized"
@@ -235,6 +264,11 @@ export interface FittingParams {
   papercraftSides: number;
   papercraftColor: string;
   papercraftRings: PapercraftRing[];
+  // D&D & Standard Dice (Papercraft & Pillow Sewing) params
+  diceShape: DiceShapeId;
+  diceColorTheme: DiceColorThemeId;
+  diceShowMarkings: boolean;
+  dicePipingContrast: boolean;
   // Imported .OBJ / .STL mesh data
   importedMesh?: ImportedMeshData | null;
 }
@@ -368,7 +402,7 @@ export interface CrochetYarnRequirement {
 }
 
 export interface CrochetPatternDocument {
-  characterId: CrochetCharacterId;
+  characterId: string;
   characterName: string;
   series: string;
   tagline: string;
@@ -386,6 +420,24 @@ export interface CrochetPatternDocument {
   assemblySteps: string[];
 }
 
+export interface QuiltColorCountEntry {
+  hex: string;
+  roleLabel: string;
+  pieceCount: number;
+  blockCount: number;
+  sashingAndBorderCount: number;
+  areaSqUnits: number;
+  estYards42Wof: number;
+}
+
+export interface QuiltColorSummary {
+  paletteLabel: string;
+  totalPieces: number;
+  totalBlockPieces: number;
+  totalBorderAndSashingPieces: number;
+  entries: QuiltColorCountEntry[];
+}
+
 export interface BuiltFitting {
   params: FittingParams;
   method: DevelopmentMethod;
@@ -401,6 +453,7 @@ export interface BuiltFitting {
   totalBendDeduction: number;
   materialThickness: number;
   crochetPattern?: CrochetPatternDocument;
+  quiltColorSummary?: QuiltColorSummary;
 }
 
 export interface SavedPreset {

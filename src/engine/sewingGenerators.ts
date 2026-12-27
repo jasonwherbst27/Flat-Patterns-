@@ -4,12 +4,15 @@ import {
   FoldFace,
   MotionGuideOverlay,
   PatternPiece,
+  QuiltColorCountEntry,
+  QuiltColorSummary,
   Vec3,
 } from "../types/fitting";
 import {
   add3,
   computeUnfoldAngle,
   dot3,
+  faceArea3D,
   faceNormal,
   scale3,
   sub3,
@@ -31,6 +34,7 @@ export interface SewingGeneratorOutput {
   title: string;
   pieces: PatternPiece[];
   motionGuide: MotionGuideOverlay;
+  quiltColorSummary?: QuiltColorSummary;
 }
 
 function emptyPiece(
@@ -1369,7 +1373,7 @@ function generateQuiltBlockPatches(
     tri(0, t2, t, 1, 0, 1, BG);
     tri(t2, t2, 1, t2, t2, 1, C1);
     tri(1, t2, 1, 1, t2, 1, BG);
-  } else {
+  } else if (design === "chevron_hst") {
     // Modern Chevron / Zigzag HST (2×2 pairs of bold directional triangles)
     const half = 0.5;
     for (let r = 0; r < 2; r++) {
@@ -1382,6 +1386,416 @@ function generateQuiltBlockPatches(
       tri(0.5, zA, 1, zB, 0.5, zB, colMain);
       tri(0.5, zA, 1, zA, 1, zB, BG);
     }
+  } else if (design === "flower_of_life") {
+    // Sacred Geometry: 6-Petal Flower of Life Rosette inside a regular hexagram halo,
+    // cleanly tiled edge-to-edge to [0..1, 0..1] using exact non-overlapping convex polygons.
+    const cx = 0.5;
+    const cz = 0.5;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+    const rOuter = 0.48; // Outer hexagon vertices touching square margin
+    const rMid = rOuter * 0.54; // Petal waist ring
+    const rPetal = rOuter * 0.86; // Outer petal tip ring
+    const hexPt = (r: number, deg: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+    };
+
+    // 6-fold Seed of Life core: 6 pointed vesica petals radiating from center + 6 interstitial background wedges
+    for (let k = 0; k < 6; k++) {
+      const a0 = k * 60 - 90;
+      const aMidL = a0 - 18;
+      const aMidR = a0 + 18;
+      const aNext = (k + 1) * 60 - 90;
+      const aMidGap = a0 + 30;
+
+      const tip = hexPt(rPetal, a0);
+      const waistL = hexPt(rMid, aMidL);
+      const waistR = hexPt(rMid, aMidR);
+      const outerA = hexPt(rOuter, a0);
+      const outerGap = hexPt(rOuter, aMidGap);
+      const outerB = hexPt(rOuter, aNext);
+      const nextWaistL = hexPt(rMid, aNext - 18);
+
+      // Central Seed Petal (kite split cleanly into 2 triangles or 4-pt convex kite)
+      const petalColor = k % 2 === 0 ? C1 : C2;
+      poly([[cx, cz], waistL, tip, waistR], petalColor);
+
+      // Interstitial golden inner seed triangle between waistR and nextWaistL
+      poly([[cx, cz], waistR, nextWaistL], BG);
+
+      // Outer interlocking Flower-of-Life second-ring petal (diamond between adjacent tips)
+      const outerTipA = hexPt(rPetal, a0);
+      const outerTipB = hexPt(rPetal, aNext);
+      poly([waistR, outerTipA, outerGap, nextWaistL], ACC);
+      poly([nextWaistL, outerGap, outerTipB], C2);
+
+      // Outer hex halo cap behind each petal tip
+      poly([outerTipA, outerA, outerGap], pal.outerBorder);
+      poly([outerGap, outerB, outerTipB], pal.outerBorder);
+    }
+
+    // Fill the 4 corners between the vertical-pointed outer hexagon and unit square [0..1, 0..1]
+    const topV = hexPt(rOuter, -90);
+    const topR = hexPt(rOuter, -30);
+    const botR = hexPt(rOuter, 30);
+    const botV = hexPt(rOuter, 90);
+    const botL = hexPt(rOuter, 150);
+    const topL = hexPt(rOuter, 210);
+
+    // Top-left & top-right corner framing triangles
+    poly([[0, 0], topV, topL], BG);
+    poly([[0, 0], [1, 0], topV], BG);
+    poly([[1, 0], topR, topV], BG);
+    // Left & right side framing trapezoids/triangles
+    poly([[0, 0], topL, botL, [0, 1]], BG);
+    poly([[1, 0], [1, 1], botR, topR], BG);
+    // Bottom-left & bottom-right corner framing triangles
+    poly([[0, 1], botL, botV], BG);
+    poly([[0, 1], botV, [1, 1]], BG);
+    poly([[1, 1], botV, botR], BG);
+  } else if (design === "metatrons_cube") {
+    // Sacred Geometry: Metatron's Cube — central isometric cube inside inscribed hexagram & Fruit-of-Life starburst
+    const cx = 0.5;
+    const cz = 0.5;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+    const rOut = 0.48;
+    const rIn = rOut * 0.57735; // Exact inner hexagon radius of regular hexagram (rOut / sqrt(3))
+    const rCube = rIn * 0.62;
+    const hexPt = (r: number, deg: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+    };
+
+    // 1. Central Isometric 3D Cube (3 shaded rhombi meeting at center)
+    const cPts: Array<[number, number]> = [];
+    for (let k = 0; k < 6; k++) cPts.push(hexPt(rCube, k * 60 - 90));
+    poly([[cx, cz], cPts[5], cPts[0], cPts[1]], ACC); // Top luminous face
+    poly([[cx, cz], cPts[1], cPts[2], cPts[3]], C1); // Right mid-tone face
+    poly([[cx, cz], cPts[3], cPts[4], cPts[5]], pal.outerBorder); // Left deep shadow face
+
+    // 2. Inner Hexagram collar between central cube (cPts) and inner hexagram ring (iPts at 30 deg offset)
+    const iPts: Array<[number, number]> = [];
+    const oPts: Array<[number, number]> = [];
+    for (let k = 0; k < 6; k++) {
+      iPts.push(hexPt(rIn, k * 60 - 60));
+      oPts.push(hexPt(rOut, k * 60 - 90));
+    }
+    for (let k = 0; k < 6; k++) {
+      const prevI = iPts[(k + 5) % 6];
+      const curI = iPts[k];
+      const nextC = cPts[(k + 1) % 6];
+      poly([cPts[k], prevI, curI], BG);
+      poly([cPts[k], curI, nextC], C2);
+    }
+
+    // 3. 6 Star-of-David outer points (triangles pointing to oPts) + 6 outer Metatron perimeter rays
+    for (let k = 0; k < 6; k++) {
+      const prevI = iPts[(k + 5) % 6];
+      const curI = iPts[k];
+      const nextO = oPts[(k + 1) % 6];
+      // Star tip
+      poly([prevI, oPts[k], curI], k % 2 === 0 ? C1 : ACC);
+      // Outer sacred hexagon facet between adjacent star tips
+      poly([oPts[k], nextO, curI], k % 2 === 0 ? C2 : pal.sashing);
+    }
+
+    // 4. Clean square-block framing around outer hexagon
+    poly([[0, 0], oPts[0], oPts[5]], BG);
+    poly([[0, 0], [1, 0], oPts[0]], BG);
+    poly([[1, 0], oPts[1], oPts[0]], BG);
+    poly([[0, 0], oPts[5], oPts[4], [0, 1]], BG);
+    poly([[1, 0], [1, 1], oPts[2], oPts[1]], BG);
+    poly([[0, 1], oPts[4], oPts[3]], BG);
+    poly([[0, 1], oPts[3], [1, 1]], BG);
+    poly([[1, 1], oPts[3], oPts[2]], BG);
+  } else if (design === "sri_yantra") {
+    // Sacred Geometry: Sri Yantra Mandala — central Bindu diamond, concentric interlocking Shiva/Shakti triangles,
+    // 8-petal lotus ring, and 4-gate Bhupura square sanctuary border!
+    const cx = 0.5;
+    const cz = 0.5;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+
+    // Outer Bhupura 4-gate frame (0..0.11 margin around perimeter)
+    const m = 0.1;
+    const gA = 0.36;
+    const gB = 0.64;
+    // Corner squares of sanctuary frame
+    rect(0, 0, m, m, pal.outerBorder);
+    rect(1 - m, 0, m, m, pal.outerBorder);
+    rect(0, 1 - m, m, m, pal.outerBorder);
+    rect(1 - m, 1 - m, m, m, pal.outerBorder);
+    // 4 Edge rails + cardinal T-gates
+    rect(m, 0, gA - m, m, C1);
+    rect(gA, 0, gB - gA, m, ACC); // North gate
+    rect(gB, 0, 1 - m - gB, m, C1);
+    rect(m, 1 - m, gA - m, m, C1);
+    rect(gA, 1 - m, gB - gA, m, ACC); // South gate
+    rect(gB, 1 - m, 1 - m - gB, m, C1);
+    rect(0, m, m, gA - m, C1);
+    rect(0, gA, m, gB - gA, ACC); // West gate
+    rect(0, gB, m, 1 - m - gB, C1);
+    rect(1 - m, m, m, gA - m, C1);
+    rect(1 - m, gA, m, gB - gA, ACC); // East gate
+    rect(1 - m, gB, m, 1 - m - gB, C1);
+
+    // Inner field [m..1-m] split into 8-petal sacred lotus ring around concentric yantra octagon
+    const rLotus = 0.39;
+    const rMid = 0.27;
+    const rCore = 0.13;
+    const octPt = (r: number, deg: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+    };
+
+    // 4 corners inside Bhupura frame meeting outer lotus octagon
+    const cNW: [number, number] = [m, m];
+    const cNE: [number, number] = [1 - m, m];
+    const cSE: [number, number] = [1 - m, 1 - m];
+    const cSW: [number, number] = [m, 1 - m];
+    const lPts: Array<[number, number]> = [];
+    const mPts: Array<[number, number]> = [];
+    const iPts: Array<[number, number]> = [];
+    for (let k = 0; k < 8; k++) {
+      lPts.push(octPt(rLotus, k * 45 - 90)); // N, NE, E, SE, S, SW, W, NW
+      mPts.push(octPt(rMid, k * 45 - 67.5));
+      iPts.push(octPt(rCore, k * 45 - 90));
+    }
+
+    // Fill gap between inner Bhupura square and outer lotus tips
+    poly([cNW, [cx, m], lPts[0], lPts[7]], BG);
+    poly([[cx, m], cNE, lPts[1], lPts[0]], BG);
+    poly([cNE, [1 - m, cz], lPts[2], lPts[1]], BG);
+    poly([[1 - m, cz], cSE, lPts[3], lPts[2]], BG);
+    poly([cSE, [cx, 1 - m], lPts[4], lPts[3]], BG);
+    poly([[cx, 1 - m], cSW, lPts[5], lPts[4]], BG);
+    poly([cSW, [m, cz], lPts[6], lPts[5]], BG);
+    poly([[m, cz], cNW, lPts[7], lPts[6]], BG);
+
+    // 8 Lotus petals + interlocking Shakti/Shiva star ring
+    for (let k = 0; k < 8; k++) {
+      const prevM = mPts[(k + 7) % 8];
+      const curM = mPts[k];
+      const nextL = lPts[(k + 1) % 8];
+      const nextI = iPts[(k + 1) % 8];
+      // Lotus petal pointing outward
+      poly([prevM, lPts[k], curM], k % 2 === 0 ? C2 : ACC);
+      // Outer petal valley
+      poly([lPts[k], nextL, curM], BG);
+      // Interlocking Yantra triangle pointing inward
+      poly([prevM, curM, iPts[k]], k % 2 === 0 ? C1 : pal.outerBorder);
+      poly([curM, nextI, iPts[k]], k % 2 === 0 ? ACC : C2);
+      // Central Bindu radiant star
+      poly([[cx, cz], iPts[k], nextI], k % 2 === 0 ? ACC : C1);
+    }
+  } else if (design === "vesica_mandala") {
+    // Sacred Geometry: 8-Fold Vesica Piscis Compass & Gothic Rose Window
+    const cx = 0.5;
+    const cz = 0.5;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+    const pt = (r: number, deg: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+    };
+
+    const r1 = 0.14;
+    const r2 = 0.28;
+    const r3 = 0.44;
+    const rEdge = 0.5;
+
+    // 8-sector compass mandala: 4 cardinal vesica lenses + 4 diagonal solstice beams
+    for (let k = 0; k < 8; k++) {
+      const a0 = k * 45 - 90;
+      const aL = a0 - 22.5;
+      const aR = a0 + 22.5;
+      const isCardinal = k % 2 === 0;
+
+      const p1L = pt(r1, aL);
+      const p1R = pt(r1, aR);
+      const p2 = pt(r2, a0);
+      const p2L = pt(r2, aL);
+      const p2R = pt(r2, aR);
+      const p3 = pt(r3, a0);
+      const p3L = pt(r3, aL);
+      const p3R = pt(r3, aR);
+
+      // Core 8-fold rosette
+      poly([[cx, cz], p1L, p1R], isCardinal ? ACC : C1);
+      // Inner Vesica lens lower half
+      poly([p1L, p2L, p2], isCardinal ? C1 : BG);
+      poly([p1R, p2, p2R], isCardinal ? C1 : BG);
+      poly([p1L, p2, p1R], isCardinal ? C2 : ACC);
+      // Outer Vesica lens upper half
+      poly([p2L, p3, p2], isCardinal ? ACC : C2);
+      poly([p2, p3, p2R], isCardinal ? ACC : C2);
+      poly([p2L, p3L, p3], BG);
+      poly([p3, p3R, p2R], BG);
+    }
+
+    // Perimeter octagonal sanctuary frame filling cleanly to square boundary [0..1, 0..1]
+    const nEdge = pt(rEdge, -90);
+    const eEdge = pt(rEdge, 0);
+    const sEdge = pt(rEdge, 90);
+    const wEdge = pt(rEdge, 180);
+    const corners: Array<[number, number]> = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
+    const edgeMids: Array<[number, number]> = [nEdge, eEdge, sEdge, wEdge];
+    for (let q = 0; q < 4; q++) {
+      const aCard = q * 90 - 90;
+      const aDiag = aCard + 45;
+      const pCard = pt(r3, aCard);
+      const pMid1 = pt(r3, aCard + 22.5);
+      const pDiag = pt(r3, aDiag);
+      const pMid2 = pt(r3, aDiag + 22.5);
+      const pNextCard = pt(r3, aCard + 90);
+      const corner = corners[(q + 1) % 4];
+      const eCur = edgeMids[q];
+      const eNext = edgeMids[(q + 1) % 4];
+
+      poly([eCur, corner, pMid1, pCard], pal.outerBorder);
+      poly([corner, pDiag, pMid1], C1);
+      poly([corner, pMid2, pDiag], C2);
+      poly([corner, eNext, pNextCard, pMid2], pal.outerBorder);
+    }
+  } else if (design === "golden_spiral") {
+    // Sacred Geometry: Golden Ratio / Fibonacci Harmonic Spiral (exact 8×8 Fibonacci subdivision
+    // with faceted quarter-arc diagonal wedges tracing a sweeping golden spiral through every block!)
+    const u = 1 / 8;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+
+    // Helper: fills a square [sx..sx+sz, sz0..sz0+sz] with a 3-segment faceted quarter-circle arc
+    // centered at corner `arcCorner` (0=TL, 1=TR, 2=BR, 3=BL)
+    const spiralSquare = (
+      sx: number,
+      sy: number,
+      sz: number,
+      arcCorner: 0 | 1 | 2 | 3,
+      innerCol: string,
+      outerCol: string
+    ) => {
+      const corners: Array<[number, number]> = [
+        [sx, sy],
+        [sx + sz, sy],
+        [sx + sz, sy + sz],
+        [sx, sy + sz],
+      ];
+      const center = corners[arcCorner];
+      const opp = corners[(arcCorner + 2) % 4];
+      const startAngle = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5][arcCorner];
+      const arcPts: Array<[number, number]> = [];
+      const segs = 3;
+      for (let i = 0; i <= segs; i++) {
+        const a = startAngle + (i / segs) * (Math.PI * 0.5);
+        arcPts.push([center[0] + Math.cos(a) * sz, center[1] + Math.sin(a) * sz]);
+      }
+      for (let i = 0; i < segs; i++) {
+        // Inner sweeping spiral fan wedge
+        poly([center, arcPts[i], arcPts[i + 1]], innerCol);
+        // Outer spandrel wedge meeting opposite corner
+        poly([opp, arcPts[i + 1], arcPts[i]], outerCol);
+      }
+    };
+
+    // Fibonacci nested layout inside 8×8 grid (5+3=8):
+    // 1. Large 5×5 square on left-top [0..5, 0..5] — arc centered at BR (5,5)
+    spiralSquare(0, 0, 5 * u, 2, C1, BG);
+    // 2. 3×3 square on top-right [5..8, 0..3] — arc centered at BL (5,3)
+    spiralSquare(5 * u, 0, 3 * u, 3, C2, BG);
+    // 3. 3×3 bottom-right corner strip split into 2×2 [6..8, 3..5] + 1×1s
+    spiralSquare(6 * u, 3 * u, 2 * u, 0, ACC, pal.sashing);
+    // 4. Inner 1×1 spiral eye [5..6, 4..5] & [5..6, 3..4]
+    spiralSquare(5 * u, 4 * u, 1 * u, 1, C1, ACC);
+    spiralSquare(5 * u, 3 * u, 1 * u, 2, pal.outerBorder, ACC);
+    // 5. Lower harmonic golden band [0..8, 5..8] (height 3u = golden complement 3:5!)
+    // Split into 3×3 [5..8, 5..8], 3×3 [2..5, 5..8], and 2×3 [0..2, 5..8] harmonic counter-spiral
+    spiralSquare(5 * u, 5 * u, 3 * u, 0, pal.outerBorder, BG);
+    spiralSquare(2 * u, 5 * u, 3 * u, 1, ACC, BG);
+    spiralSquare(0, 5 * u, 2 * u, 2, C2, BG);
+    rect(0, 7 * u, 2 * u, 1 * u, C1);
+  } else {
+    // Sacred Geometry: Merkaba (3D Isometric Star Tetrahedron)
+    // Two interlocking 3D tetrahedra rendered with luminous light/mid/shadow shading
+    const cx = 0.5;
+    const cz = 0.5;
+    const poly = (pts: Array<[number, number]>, color: string) => {
+      patches.push({
+        pts: pts.map(([px, pz]) => [x0 + px * s, z0 + pz * s]),
+        color,
+      });
+    };
+    const rOut = 0.48;
+    const rIn = rOut * 0.57735;
+    const pt = (r: number, deg: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+    };
+
+    const oPts: Array<[number, number]> = [];
+    const iPts: Array<[number, number]> = [];
+    for (let k = 0; k < 6; k++) {
+      oPts.push(pt(rOut, k * 60 - 90));
+      iPts.push(pt(rIn, k * 60 - 60));
+    }
+
+    // Central octahedron core (6 radial triangles shaded in 3D isometric lighting)
+    const coreShades = [ACC, C2, C1, pal.outerBorder, C1, C2];
+    for (let k = 0; k < 6; k++) {
+      const prevI = iPts[(k + 5) % 6];
+      const curI = iPts[k];
+      poly([[cx, cz], prevI, curI], coreShades[k]);
+
+      // Each outer Merkaba tetrahedron spike split down its 3D ridge line into lit & shaded facets!
+      const tip = oPts[k];
+      const ridgeMid: [number, number] = [
+        (prevI[0] + curI[0]) * 0.5,
+        (prevI[1] + curI[1]) * 0.5,
+      ];
+      const isUpTetra = k % 2 === 0;
+      poly([prevI, tip, ridgeMid], isUpTetra ? ACC : C2);
+      poly([ridgeMid, tip, curI], isUpTetra ? C1 : pal.outerBorder);
+
+      // Background facet between adjacent star tips
+      const nextO = oPts[(k + 1) % 6];
+      poly([tip, nextO, curI], BG);
+    }
+
+    // Crisp square framing around the outer Merkaba hexagon
+    poly([[0, 0], oPts[0], oPts[5]], BG);
+    poly([[0, 0], [1, 0], oPts[0]], BG);
+    poly([[1, 0], oPts[1], oPts[0]], BG);
+    poly([[0, 0], oPts[5], oPts[4], [0, 1]], BG);
+    poly([[1, 0], [1, 1], oPts[2], oPts[1]], BG);
+    poly([[0, 1], oPts[4], oPts[3]], BG);
+    poly([[0, 1], oPts[3], [1, 1]], BG);
+    poly([[1, 1], oPts[3], oPts[2]], BG);
   }
 
   return patches;
@@ -1431,9 +1845,12 @@ function patchesToFaces(
 }
 
 export function buildQuiltPattern(params: FittingParams): SewingGeneratorOutput {
-  const cols = Math.max(2, Math.min(6, Math.round(params.quiltCols || 3)));
-  const rows = Math.max(2, Math.min(6, Math.round(params.quiltRows || 4)));
-  const B = Math.max(params.unit === "mm" ? 80 : 3, params.quiltBlockSize || 8);
+  const cols = Math.max(1, Math.min(12, Math.round(params.quiltCols || 3)));
+  const rows = Math.max(1, Math.min(12, Math.round(params.quiltRows || 4)));
+  const B = Math.max(
+    params.unit === "mm" ? 50 : 2,
+    Math.min(params.unit === "mm" ? 900 : 36, params.quiltBlockSize || 8)
+  );
   const sash = Math.max(0, params.quiltSashingWidth || 0);
   const sa = Math.max(0, params.seamAllowance);
   const borderStyle = params.quiltBorderStyle ?? "double";
@@ -1540,17 +1957,19 @@ export function buildQuiltPattern(params: FittingParams): SewingGeneratorOutput 
         });
       }
     }
-    totalPatches += sashPatches.length;
-    pieces.push(
-      emptyPiece(
-        "sashing_grid",
-        "Sashing Strips & Cornerstones",
-        `${sash.toFixed(2)} ${params.unit} wide · ${(cols - 1) * rows + (rows - 1) * cols} strips + ${(cols - 1) * (rows - 1)} cornerstones`,
-        patchesToFaces(sashPatches, quiltY + 0.015, true),
-        v3(0, 1, 0),
-        B * 0.55
-      )
-    );
+    if (sashPatches.length > 0) {
+      totalPatches += sashPatches.length;
+      pieces.push(
+        emptyPiece(
+          "sashing_grid",
+          "Sashing Strips & Cornerstones",
+          `${sash.toFixed(2)} ${params.unit} wide · ${(cols - 1) * rows + (rows - 1) * cols} strips + ${(cols - 1) * (rows - 1)} cornerstones`,
+          patchesToFaces(sashPatches, quiltY + 0.015, true),
+          v3(0, 1, 0),
+          B * 0.55
+        )
+      );
+    }
   }
 
   // Helper for rectangular or 45-degree mitered frame strips around box [-hw..hw, -hh..hh] of width `w`
@@ -2019,10 +2438,98 @@ export function buildQuiltPattern(params: FittingParams): SewingGeneratorOutput 
     ],
   };
 
+  // Compute exact per-color piece counts & fabric yardage breakdown across all blocks, sashing & borders
+  const roleSpec: Array<{ hex: string; label: string }> = [
+    { hex: pal.primary.toLowerCase(), label: "Primary" },
+    { hex: pal.secondary.toLowerCase(), label: "Secondary" },
+    { hex: pal.accent.toLowerCase(), label: "Accent" },
+    { hex: pal.background.toLowerCase(), label: "Background" },
+    { hex: pal.sashing.toLowerCase(), label: "Sashing" },
+    { hex: pal.innerBorder.toLowerCase(), label: "Inner Border" },
+    { hex: pal.outerBorder.toLowerCase(), label: "Outer Border" },
+  ];
+  const roleLabelByHex = new Map<string, string>();
+  const roleOrderByHex = new Map<string, number>();
+  roleSpec.forEach((item, idx) => {
+    const existing = roleLabelByHex.get(item.hex);
+    if (existing) {
+      if (!existing.split(" / ").includes(item.label)) {
+        roleLabelByHex.set(item.hex, `${existing} / ${item.label}`);
+      }
+    } else {
+      roleLabelByHex.set(item.hex, item.label);
+      roleOrderByHex.set(item.hex, idx);
+    }
+  });
+
+  const colorBuckets = new Map<
+    string,
+    {
+      hex: string;
+      blockCount: number;
+      sashingAndBorderCount: number;
+      areaSqUnits: number;
+    }
+  >();
+
+  let totalBlockPieces = 0;
+  let totalBorderAndSashingPieces = 0;
+
+  for (const piece of pieces) {
+    const isBlock = piece.id.startsWith("block_");
+    for (const face of piece.faces) {
+      const hex = (face.fillColor ?? pal.background).toLowerCase();
+      const area = faceArea3D(face.verts3D);
+      let bucket = colorBuckets.get(hex);
+      if (!bucket) {
+        bucket = { hex, blockCount: 0, sashingAndBorderCount: 0, areaSqUnits: 0 };
+        colorBuckets.set(hex, bucket);
+      }
+      if (isBlock) {
+        bucket.blockCount += 1;
+        totalBlockPieces += 1;
+      } else {
+        bucket.sashingAndBorderCount += 1;
+        totalBorderAndSashingPieces += 1;
+      }
+      bucket.areaSqUnits += area;
+    }
+  }
+
+  const entries: QuiltColorCountEntry[] = Array.from(colorBuckets.values())
+    .map((b) => {
+      const areaIn2Color = b.areaSqUnits * unitToIn * unitToIn;
+      const rawYards = (areaIn2Color * 1.28) / (42 * 36);
+      const estYards42Wof = Math.max(0.25, Math.ceil(rawYards * 8) / 8);
+      return {
+        hex: b.hex,
+        roleLabel: roleLabelByHex.get(b.hex) ?? "Fabric",
+        pieceCount: b.blockCount + b.sashingAndBorderCount,
+        blockCount: b.blockCount,
+        sashingAndBorderCount: b.sashingAndBorderCount,
+        areaSqUnits: b.areaSqUnits,
+        estYards42Wof,
+      };
+    })
+    .sort((a, b) => {
+      const oa = roleOrderByHex.get(a.hex) ?? 99;
+      const ob = roleOrderByHex.get(b.hex) ?? 99;
+      return oa - ob;
+    });
+
+  const quiltColorSummary: QuiltColorSummary = {
+    paletteLabel: pal.label,
+    totalPieces: totalBlockPieces + totalBorderAndSashingPieces,
+    totalBlockPieces,
+    totalBorderAndSashingPieces,
+    entries,
+  };
+
   return {
     method: "Quilt Piecing & Border Drafting",
     title: `${designSpec.label} Quilt (${totalW.toFixed(0)}×${totalH.toFixed(0)} ${params.unit})`,
     pieces,
     motionGuide,
+    quiltColorSummary,
   };
 }
